@@ -1,121 +1,138 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import React, { useState } from 'react'
+import { AuthProvider } from './features/auth/context/AuthProvider'
+import { useAuth } from './features/auth/hooks/useAuth'
+import { LoginPage } from './pages/LoginPage'
+import { LiveTrackingPage } from './pages/LiveTrackingPage'
+import { ReportsPage } from './pages/ReportsPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { MaterialIcon } from './components/common/MaterialIcon'
 
-function App() {
-  const [count, setCount] = useState(0)
+/**
+ * Root Navigation & View Controller
+ */
+function MainContent() {
+  const { isAuthenticated, login, logout } = useAuth()
+  const [currentTab, setCurrentTab] = useState('settings') // default to the latest requested screen
+  const [forceView, setForceView] = useState(null) // Allows direct testing of any page
+
+  // If user chooses a forced view for testing
+  const activeScreen = forceView || (isAuthenticated ? currentTab : 'login')
+
+  const handleLoginSuccess = () => {
+    setCurrentTab('dashboard')
+    setForceView(null)
+  }
+
+  const handleSwitchTab = (tab) => {
+    setCurrentTab(tab)
+    setForceView(null)
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+    <div className="relative min-h-screen">
+      {/* Active Screen Rendering */}
+      {activeScreen === 'login' && <LoginPage onLoginSuccess={handleLoginSuccess} />}
+      {activeScreen === 'dashboard' && <LiveTrackingPage onTabChange={handleSwitchTab} />}
+      {activeScreen === 'reports' && <ReportsPage onTabChange={handleSwitchTab} />}
+      {activeScreen === 'settings' && <SettingsPage onTabChange={handleSwitchTab} />}
+
+      {/* Dev / Enterprise Quick Environment View Switcher */}
+      <aside 
+        aria-label="Khung chuyển đổi màn hình demo"
+        className="fixed bottom-3 right-3 z-50 bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-full shadow-lg border border-slate-700/80 flex items-center gap-1.5 text-[11px] font-mono select-none"
+      >
+        <span className="text-slate-400 flex items-center gap-1 mr-1">
+          <MaterialIcon name="swap_horiz" className="text-[14px] text-blue-400" />
+          <span>MÀN HÌNH:</span>
+        </span>
+
         <button
           type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          onClick={() => {
+            setForceView('login')
+            if (isAuthenticated) logout()
+          }}
+          className={`px-2 py-0.5 rounded-full transition-colors ${
+            activeScreen === 'login'
+              ? 'bg-blue-600 text-white font-bold'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
         >
-          Count is {count}
+          1. Đăng nhập
         </button>
-      </section>
 
-      <div className="ticks"></div>
+        <button
+          type="button"
+          onClick={() => {
+            setForceView('dashboard')
+            if (!isAuthenticated) {
+              login({
+                identifier: 'canbo.dieutra@giamdinh.gov.vn',
+                password: 'TokenPassphrase#2025',
+                rememberDevice: true,
+              })
+            }
+          }}
+          className={`px-2 py-0.5 rounded-full transition-colors ${
+            activeScreen === 'dashboard'
+              ? 'bg-blue-600 text-white font-bold'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          2. Bàn làm việc
+        </button>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <button
+          type="button"
+          onClick={() => {
+            setForceView('reports')
+            if (!isAuthenticated) {
+              login({
+                identifier: 'canbo.dieutra@giamdinh.gov.vn',
+                password: 'TokenPassphrase#2025',
+                rememberDevice: true,
+              })
+            }
+          }}
+          className={`px-2 py-0.5 rounded-full transition-colors ${
+            activeScreen === 'reports'
+              ? 'bg-blue-600 text-white font-bold'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          3. Lịch sử &amp; Báo cáo
+        </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        <button
+          type="button"
+          onClick={() => {
+            setForceView('settings')
+            if (!isAuthenticated) {
+              login({
+                identifier: 'canbo.dieutra@giamdinh.gov.vn',
+                password: 'TokenPassphrase#2025',
+                rememberDevice: true,
+              })
+            }
+          }}
+          className={`px-2 py-0.5 rounded-full transition-colors ${
+            activeScreen === 'settings'
+              ? 'bg-blue-600 text-white font-bold'
+              : 'text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          4. Cài đặt hệ thống
+        </button>
+      </aside>
+    </div>
+  )
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <MainContent />
+    </AuthProvider>
   )
 }
 

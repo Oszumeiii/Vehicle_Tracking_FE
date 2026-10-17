@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { currentUser, login, logout, setUnauthorizedHandler } from './api/client.js'
-import { extractFrames } from './api/extractFrames.js'
+import { ALL_VIDEOS, extractFrames, listProcessedVideos, searchAllVideos, searchJob } from './api/extractFrames.js'
 import DashboardContent from './components/DashboardContent.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import './App.css'
@@ -9,20 +9,35 @@ function App() {
   const [user, setUser] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [licensePlate, setLicensePlate] = useState('')
+  // 'upload': send a new video; 'processed': search results already stored in the database.
+  const [mode, setMode] = useState('upload')
   const [videoFile, setVideoFile] = useState(null)
+  const [videos, setVideos] = useState([])
+  const [selectedSource, setSelectedSource] = useState(ALL_VIDEOS)
   const [frames, setFrames] = useState([])
   const [summary, setSummary] = useState(null)
   const [requestState, setRequestState] = useState('idle')
   const [stage, setStage] = useState('')
   const [error, setError] = useState('')
 
+  const refreshVideos = useCallback(async () => {
+    try {
+      setVideos(await listProcessedVideos())
+    } catch {
+      setVideos([])
+    }
+  }, [])
+
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null))
     currentUser()
-      .then(setUser)
+      .then((restored) => {
+        setUser(restored)
+        if (restored) refreshVideos()
+      })
       .catch(() => setUser(null))
       .finally(() => setAuthChecked(true))
-  }, [])
+  }, [refreshVideos])
 
   // Frames are object URLs created from authenticated downloads.
   useEffect(() => () => frames.forEach((frame) => URL.revokeObjectURL(frame.src)), [frames])
@@ -32,23 +47,51 @@ function App() {
     setSummary(null)
     setError('')
     setStage('')
+    setRequestState('idle')
   }
 
   const handleVideoChange = (file) => {
     setVideoFile(file)
     resetResults()
-    setRequestState('idle')
+  }
+
+  const handleModeChange = (next) => {
+    setMode(next)
+    resetResults()
+    if (next === 'processed') refreshVideos()
+  }
+
+  // Same name and size as an already processed upload: offer its stored results instead.
+  const reusable = videoFile
+    ? videos.find((v) => v.name === videoFile.name && v.sizeBytes === videoFile.size)
+    : null
+
+  const useStoredResults = (video) => {
+    setMode('processed')
+    setSelectedSource(video.jobId)
+    resetResults()
   }
 
   const handleExtract = async (event) => {
     event.preventDefault()
-    if (!user || !videoFile || !licensePlate.trim()) return
+    if (!user || !licensePlate.trim()) return
+    if (mode === 'upload' && !videoFile) return
 
-    setRequestState('loading')
     resetResults()
+    setRequestState('loading')
 
     try {
-      const result = await extractFrames(videoFile, licensePlate.trim(), setStage)
+      let result
+      if (mode === 'upload') {
+        result = await extractFrames(videoFile, licensePlate.trim(), setStage)
+        refreshVideos()
+      } else {
+        setStage('matching')
+        result =
+          selectedSource === ALL_VIDEOS
+            ? await searchAllVideos(licensePlate.trim(), videos)
+            : await searchJob(selectedSource, licensePlate.trim())
+      }
       setFrames(result.frames)
       setSummary(result)
       setRequestState('success')
@@ -60,11 +103,13 @@ function App() {
 
   const handleLogin = async (email, password) => {
     setUser(await login(email, password))
+    refreshVideos()
   }
 
   const handleLogout = async () => {
     await logout().catch(() => {})
     setUser(null)
+    setVideos([])
   }
 
   return (
@@ -84,12 +129,19 @@ function App() {
           isLoading={requestState === 'loading'}
           licensePlate={licensePlate}
           loggedIn={Boolean(user)}
+          mode={mode}
           onExtract={handleExtract}
+          onModeChange={handleModeChange}
+          onSourceChange={setSelectedSource}
+          onUseStored={useStoredResults}
           onVideoChange={handleVideoChange}
           requestState={requestState}
+          reusable={reusable}
+          selectedSource={selectedSource}
           stage={stage}
           summary={summary}
           videoFile={videoFile}
+          videos={videos}
         />
       </main>
     </div>

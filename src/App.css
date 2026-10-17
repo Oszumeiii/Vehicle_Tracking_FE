@@ -417,3 +417,16 @@ button { cursor: pointer; }
 .frame-image { position: relative; aspect-ratio: 16 / 10; background: #e7ebe6; }
 .result-card .frame-image img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: fill; }
 .plate-box { position: absolute; border: 2px solid #c9e56c; border-radius: 2px; box-shadow: 0 0 0 1px rgba(20,32,25,.75), 0 0 0 9999px rgba(20,32,25,.18); pointer-events: none; }
+
+/* Source switch: new upload or search results already stored by the backend. */
+.source-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; padding: 4px; background: #f2f5ef; border: 1px solid #e1e9dc; border-radius: 4px; }
+.source-tabs button { height: 32px; display: flex; justify-content: center; align-items: center; gap: 6px; color: #657467; background: transparent; border: 0; border-radius: 3px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.source-tabs button.active { color: #f7faf5; background: #285b43; }
+.source-tabs button:disabled { cursor: not-allowed; opacity: .6; }
+.processed-source { display: grid; gap: 7px; padding: 14px; background: #f8faf6; border: 1px dashed #c9d6c4; border-radius: 4px; }
+.processed-source label { color: #435649; font-size: 10px; font-weight: 600; }
+.processed-source select { height: 38px; padding: 0 10px; color: #25342b; background: #fff; border: 1px solid #dce5d9; border-radius: 3px; font: 12px 'DM Sans', sans-serif; }
+.processed-hint { color: #78867d; font-size: 10px; line-height: 1.5; }
+.reuse-notice { margin-top: 12px; padding: 10px 11px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #5d5a2f; background: #fbf8e6; border: 1px solid #ece4b8; border-radius: 3px; font-size: 10px; line-height: 1.5; }
+.reuse-notice button { padding: 6px 10px; color: #f7faf5; background: #285b43; border: 0; border-radius: 3px; font-size: 10px; font-weight: 600; cursor: pointer; }
+.result-video { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,7 @@
-import { stageLabels } from '../api/extractFrames.js'
+import { ALL_VIDEOS, stageLabels } from '../api/extractFrames.js'
 import ExtractedFrames from './ExtractedFrames.jsx'
 import Icon from './Icon.jsx'
+import ProcessedSearch from './ProcessedSearch.jsx'
 import VideoUpload from './VideoUpload.jsx'
 
 function headerStatus(loggedIn, isLoading, stage, requestState) {
@@ -11,7 +12,17 @@ function headerStatus(loggedIn, isLoading, stage, requestState) {
   return 'READY TO UPLOAD'
 }
 
-function DashboardContent({ error, frames, isLoading, licensePlate, loggedIn, onExtract, onVideoChange, requestState, stage, summary, videoFile }) {
+function noMatchMessage(mode, selectedSource, summary) {
+  if (mode === 'processed' && selectedSource === ALL_VIDEOS)
+    return 'Không có video đã xử lý nào chứa biển số khớp chính xác. Chọn từng video để tìm cả kết quả lệch 1 ký tự.'
+  const plates = summary?.plates?.length
+    ? ` Biển số đọc được trong video: ${summary.plates.join(', ')}.`
+    : ' Không đọc được biển số nào trong video.'
+  return `Không có track nào khớp biển số này.${plates}`
+}
+
+function DashboardContent(props) {
+  const { error, frames, isLoading, licensePlate, loggedIn, mode, onExtract, onModeChange, onSourceChange, onUseStored, onVideoChange, requestState, reusable, selectedSource, stage, summary, videoFile, videos } = props
   return (
     <div className="extract-workspace">
       <header className="extract-header">
@@ -22,20 +33,29 @@ function DashboardContent({ error, frames, isLoading, licensePlate, loggedIn, on
         <section className="extract-intro">
           <div className="extract-kicker"><span>01</span> VIDEO ANALYSIS</div>
           <h1>Video to <span>frames</span></h1>
-          <p>Nhập biển số, tải video lên để trích xuất các khung hình có phương tiện cần tìm.</p>
+          <p>Nhập biển số, tải video lên hoặc tìm lại trong các video đã xử lý để xem khung hình có phương tiện cần tìm.</p>
         </section>
-        <section className="upload-panel" aria-label="Tải video để trích xuất frame">
-          <div className="upload-panel-heading"><div><span className="panel-step">01</span><div><h2>Nguồn video</h2><p>Chọn video cần phân tích</p></div></div><Icon name="film" size={20} /></div>
-          <VideoUpload videoFile={videoFile} isLoading={isLoading} licensePlate={licensePlate} loggedIn={loggedIn} onExtract={onExtract} onVideoChange={onVideoChange} stageLabel={stageLabels[stage] || stage} />
-          {!loggedIn && <output className="no-matches">Đăng nhập ở thanh bên trái để gửi video lên máy chủ xử lý.</output>}
-          {isLoading && <output className="no-matches">Video dài có thể mất nhiều phút; giữ trang này mở trong lúc máy chủ xử lý.</output>}
-          {error && <div className="api-error" role="alert"><strong>Không thể xử lý video</strong><span>{error}</span></div>}
-          {requestState === 'success' && frames.length === 0 && (
-            <output className="no-matches">
-              Đã xử lý xong nhưng không có track nào khớp biển số này.
-              {summary?.plates.length ? ` Biển số đọc được trong video: ${summary.plates.join(', ')}.` : ' Không đọc được biển số nào trong video.'}
-            </output>
+        <section className="upload-panel" aria-label="Nguồn video">
+          <div className="upload-panel-heading"><div><span className="panel-step">01</span><div><h2>Nguồn video</h2><p>Video mới hoặc kết quả đã lưu</p></div></div><Icon name="film" size={20} /></div>
+          <div className="source-tabs" role="tablist" aria-label="Nguồn video">
+            <button aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('upload')} role="tab" type="button"><Icon name="upload" size={14} />Video mới</button>
+            <button aria-selected={mode === 'processed'} className={mode === 'processed' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('processed')} role="tab" type="button"><Icon name="clock" size={14} />Video đã xử lý{videos.length ? ` (${videos.length})` : ''}</button>
+          </div>
+          {mode === 'upload' ? (
+            <VideoUpload videoFile={videoFile} isLoading={isLoading} licensePlate={licensePlate} loggedIn={loggedIn} onExtract={onExtract} onVideoChange={onVideoChange} stageLabel={stageLabels[stage] || stage} />
+          ) : (
+            <ProcessedSearch isLoading={isLoading} licensePlate={licensePlate} loggedIn={loggedIn} onExtract={onExtract} onSourceChange={onSourceChange} selectedSource={selectedSource} videos={videos} />
           )}
+          {mode === 'upload' && reusable && !isLoading && (
+            <div className="reuse-notice">
+              <span>Video này đã được xử lý lúc {new Date(reusable.finishedAt).toLocaleString('vi-VN')}. Tìm trên kết quả đã lưu sẽ không phải xử lý lại.</span>
+              <button onClick={() => onUseStored(reusable)} type="button">Dùng kết quả đã lưu</button>
+            </div>
+          )}
+          {!loggedIn && <output className="no-matches">Đăng nhập ở thanh bên trái để gửi video lên máy chủ xử lý.</output>}
+          {isLoading && mode === 'upload' && <output className="no-matches">Video dài có thể mất nhiều phút; giữ trang này mở trong lúc máy chủ xử lý.</output>}
+          {error && <div className="api-error" role="alert"><strong>Không thể xử lý video</strong><span>{error}</span></div>}
+          {requestState === 'success' && frames.length === 0 && <output className="no-matches">{noMatchMessage(mode, selectedSource, summary)}</output>}
         </section>
         <ExtractedFrames frames={frames} licensePlate={licensePlate} />
       </div>

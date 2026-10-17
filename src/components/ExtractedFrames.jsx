@@ -55,6 +55,7 @@ function ExtractedFrames({ frames, licensePlate }) {
               {frame.plate && <span className="result-card-plate">{frame.plate}</span>}
               {frame.trackId && <span>Track {frame.trackId}</span>}
               {frame.exact === false && <span className="near-match">Gần khớp</span>}
+              {frame.video && <span className="result-video" title={frame.video}>{frame.video}</span>}
             </div>
           </article>
         ))}

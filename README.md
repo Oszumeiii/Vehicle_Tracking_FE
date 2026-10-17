@@ -29,47 +29,23 @@ npm run build
 npm run preview
 ```
 
-## API trích xuất frame
+## Kết nối backend (Vehicle_Tracking_BE)
 
-Đặt URL API trong `.env.local` tại thư mục gốc. Mặc định frontend gọi `/api/extract-frames`.
-
-```env
-VITE_EXTRACT_FRAMES_URL=http://localhost:8000/api/extract-frames
-```
-
-Frontend gửi `POST multipart/form-data` với field `video` (tệp video) và `licensePlate` (biển số). API trả về mảng frame hoặc object chứa `frames`, `data.frames`, hay `results`. Mỗi frame có thể dùng URL trong `imageUrl`, `frameUrl`, `image`, `url`, hoặc `src`; `timestamp` và `confidence` là tùy chọn.
-
-```json
-{
-	"frames": [
-		{ "id": "frame-001", "imageUrl": "https://example.com/frame-001.jpg", "timestamp": "00:00:02.400", "confidence": 0.98 }
-	]
-}
-```
-
-Khởi động lại Vite sau khi đổi biến môi trường. Backend khác origin cần cho phép CORS từ origin của frontend.
-
-## 🔌 API trích xuất frame
-
-Frontend gửi `POST` dạng `multipart/form-data` tới endpoint cấu hình bởi `VITE_EXTRACT_FRAMES_URL` (mặc định `/api/extract-frames`), với hai field:
-
-- `video`: tệp video được tải lên.
-- `licensePlate`: biển số xe cần tìm.
-
-Tạo `.env.local` ở thư mục gốc để trỏ tới backend:
+FE gọi API v2 của backend NestJS ở thư mục `../Vehicle_Tracking_BE`. Khi chạy `npm run dev`, Vite proxy mọi request `/api` sang `http://127.0.0.1:3000` nên không cần cấu hình CORS. Đổi địa chỉ backend bằng `.env.local`:
 
 ```env
-VITE_EXTRACT_FRAMES_URL=http://localhost:8000/api/extract-frames
+VITE_BACKEND_URL=http://127.0.0.1:3000
 ```
 
-API cần trả JSON là mảng frame hoặc object chứa `frames` (cũng hỗ trợ `data.frames` và `results`). Mỗi frame có thể dùng `imageUrl`, `frameUrl`, `url`, `src`, hoặc chuỗi URL trực tiếp; `timestamp` và `confidence` là tùy chọn.
+Bản build chạy khác origin thì đặt `VITE_API_BASE_URL=http://<backend>` và thêm origin của FE vào `CORS_ORIGINS` của backend.
 
-```json
-{
-	"frames": [
-		{ "id": "frame-001", "imageUrl": "https://example.com/frame-001.jpg", "timestamp": "00:00:02.400", "confidence": 0.98 }
-	]
-}
-```
+Luồng "Trích xuất frame" (`src/api/extractFrames.js`):
 
-Khởi động lại Vite sau khi đổi biến môi trường. Nếu backend khác origin, backend cần cho phép CORS từ origin của frontend.
+1. `POST /api/v2/auth/login`: đăng nhập, token lưu trong `sessionStorage`.
+2. `GET /api/v2/pipelines`: chọn pipeline nhận diện video đang `ready`.
+3. `POST /api/v2/media`: upload video (field `file`, MP4/MOV/AVI).
+4. `POST /api/v2/recognition-jobs`, rồi poll `GET /api/v2/recognition-jobs/{id}` mỗi 2 giây.
+5. `GET /api/v2/recognition-jobs/{id}/results`: lọc track có biển số trùng hoặc lệch 1 ký tự.
+6. `GET /api/v2/recognition-results/{id}` và `GET /api/v2/detections/{id}/artifacts/frame`: tải keyframe kèm token, vẽ khung biển số từ `bbox`.
+
+Tài khoản do quản trị viên tạo ở backend (`npm run admin:create`, `POST /api/v2/users`).

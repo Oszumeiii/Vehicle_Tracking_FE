@@ -1,6 +1,8 @@
 import { ApiError, request } from './client.js'
 
 const POLL_MS = 2000
+/** Source value meaning "search every processed video". */
+export const ALL_VIDEOS = 'all'
 const PAGE = 200
 
 export const stageLabels = {
@@ -60,47 +62,21 @@ async function waitForJob(jobId, onStage) {
   }
 }
 
-async function allResults(jobId) {
-  const results = []
+
+async function allPages(path) {
+  const items = []
+  const join = path.includes('?') ? '&' : '?'
   for (let offset = 0; ; offset += PAGE) {
-    const page = await request(`/api/v2/recognition-jobs/${jobId}/results?limit=${PAGE}&offset=${offset}`)
-    results.push(...page.items)
-    if (results.length >= page.total || !page.items.length) return results
+    const page = await request(`${path}${join}limit=${PAGE}&offset=${offset}`)
+    items.push(...page.items)
+    if (items.length >= page.total || !page.items.length) return items
   }
 }
 
-/**
- * Upload a video, run the recognition pipeline and return the keyframes of every
- * track whose plate matches `licensePlate` exactly or within one character.
- * Frame `src` values are object URLs; the caller revokes them.
- */
-export async function extractFrames(videoFile, licensePlate, onStage = () => {}) {
-  const target = normalizePlate(licensePlate)
-  const pipeline = await pickPipeline()
+const plateOf = (result) => normalizePlate(result.effective_text || result.machine_text)
 
-  onStage('uploading')
-  const form = new FormData()
-  form.append('file', videoFile)
-  const media = await request('/api/v2/media', { method: 'POST', body: form })
-
-  const job = await request('/api/v2/recognition-jobs', {
-    method: 'POST',
-    body: { media_id: media.id, pipeline_id: pipeline.id, input_mode: 'scene' },
-  })
-  onStage('queued')
-  await waitForJob(job.job_id, onStage)
-
-  onStage('matching')
-  const results = await allResults(job.job_id)
-  const matches = []
-  for (const result of results) {
-    const text = normalizePlate(result.effective_text || result.machine_text)
-    if (!text) continue
-    const distance = editDistance(text, target)
-    if (distance <= 1) matches.push({ result, text, exact: distance === 0 })
-  }
-  matches.sort((a, b) => Number(b.exact) - Number(a.exact) || (a.result.start_seconds ?? 0) - (b.result.start_seconds ?? 0))
-
+/** Download the keyframes of matched tracks; `src` values are object URLs the caller revokes. */
+async function framesFor(matches, videoNames = new Map()) {
   const frames = []
   for (const { result, text, exact } of matches) {
     const detail = await request(`/api/v2/recognition-results/${result.id}`)
@@ -117,9 +93,84 @@ export async function extractFrames(videoFile, licensePlate, onStage = () => {})
         plate: text,
         exact,
         trackId: result.source_track_id,
+        video: videoNames.get(result.media_id) || null,
       })
     }
   }
-  const plates = [...new Set(results.map((r) => normalizePlate(r.effective_text || r.machine_text)).filter(Boolean))]
-  return { frames, jobId: job.job_id, tracks: matches.length, plates }
+  return frames
+}
+
+/** Videos whose recognition already succeeded, newest first; the results are reused, not recomputed. */
+export async function listProcessedVideos() {
+  const [jobs, media] = await Promise.all([
+    allPages('/api/v2/recognition-jobs?status=succeeded'),
+    allPages('/api/v2/media'),
+  ])
+  const byId = new Map(media.map((m) => [m.id, m]))
+  const latest = new Map()
+  for (const job of jobs) {
+    // Only OCR runs can be searched by plate; jobs are listed newest first.
+    if (job.pipeline_task !== 'recognize' || latest.has(job.media_id)) continue
+    const source = byId.get(job.media_id)
+    if (!source) continue
+    latest.set(job.media_id, {
+      jobId: job.id,
+      mediaId: job.media_id,
+      name: source.original_name,
+      sizeBytes: source.size_bytes,
+      finishedAt: job.finished_at,
+      tracks: job.statistics?.accepted_tracks ?? null,
+    })
+  }
+  return [...latest.values()]
+}
+
+/** Search one processed video: exact or one-character-off plates, no reprocessing. */
+export async function searchJob(jobId, licensePlate) {
+  const target = normalizePlate(licensePlate)
+  const results = await allPages(`/api/v2/recognition-jobs/${jobId}/results`)
+  const matches = []
+  for (const result of results) {
+    const text = plateOf(result)
+    if (!text) continue
+    const distance = editDistance(text, target)
+    if (distance <= 1) matches.push({ result, text, exact: distance === 0 })
+  }
+  matches.sort((a, b) => Number(b.exact) - Number(a.exact) || (a.result.start_seconds ?? 0) - (b.result.start_seconds ?? 0))
+  const frames = await framesFor(matches)
+  const plates = [...new Set(results.map(plateOf).filter(Boolean))]
+  return { frames, jobId, tracks: matches.length, plates }
+}
+
+/** Search every processed video (latest run per video) via GET /recognition-results?plate=; exact match. */
+export async function searchAllVideos(licensePlate, videos = []) {
+  const target = normalizePlate(licensePlate)
+  const results = await allPages(`/api/v2/recognition-results?plate=${encodeURIComponent(target)}`)
+  const matches = results.map((result) => ({ result, text: plateOf(result), exact: true }))
+  const names = new Map(videos.map((v) => [v.mediaId, v.name]))
+  const frames = await framesFor(matches, names)
+  return { frames, jobId: null, tracks: matches.length, plates: [], videos: new Set(results.map((r) => r.media_id)).size }
+}
+
+/** Upload a video and run the recognition pipeline; returns the finished job id. */
+export async function processVideo(videoFile, onStage = () => {}) {
+  const pipeline = await pickPipeline()
+  onStage('uploading')
+  const form = new FormData()
+  form.append('file', videoFile)
+  const media = await request('/api/v2/media', { method: 'POST', body: form })
+  const job = await request('/api/v2/recognition-jobs', {
+    method: 'POST',
+    body: { media_id: media.id, pipeline_id: pipeline.id, input_mode: 'scene' },
+  })
+  onStage('queued')
+  await waitForJob(job.job_id, onStage)
+  return job.job_id
+}
+
+/** Upload, process, then search the new job for `licensePlate`. */
+export async function extractFrames(videoFile, licensePlate, onStage = () => {}) {
+  const jobId = await processVideo(videoFile, onStage)
+  onStage('matching')
+  return searchJob(jobId, licensePlate)
 }

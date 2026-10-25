@@ -444,7 +444,7 @@ button { cursor: pointer; }
 .live-cameras > button.active small { color: #cfe3c9; }
 .live-camera-form, .live-watch-form { display: grid; gap: 6px; margin-top: 8px; }
 .live-watch-form { grid-template-columns: 140px 1fr auto; }
-.live-camera-form input, .live-watch-form input { height: 34px; padding: 0 9px; color: #25342b; background: #fff; border: 1px solid #dce5d9; border-radius: 3px; font-size: 11px; }
+.live-camera-form input, .live-camera-form select, .live-watch-form input { height: 34px; padding: 0 9px; color: #25342b; background: #fff; border: 1px solid #dce5d9; border-radius: 3px; font-size: 11px; }
 .live-button { height: 32px; padding: 0 12px; display: inline-flex; justify-content: center; align-items: center; gap: 6px; color: #285b43; background: #fff; border: 1px solid #c9d6c4; border-radius: 3px; font-size: 11px; font-weight: 600; }
 .live-button.primary { color: #f7faf5; background: #285b43; border-color: #285b43; }
 .live-button:disabled, .live-link:disabled { cursor: not-allowed; opacity: .45; }
@@ -461,6 +461,7 @@ button { cursor: pointer; }
 .live-stage { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; margin-top: 14px; }
 .live-player { width: 100%; aspect-ratio: 16 / 9; display: block; background: #18231d; border: 0; border-radius: 4px; }
 .live-player.placeholder { display: grid; place-items: center; color: #b9c4bc; font-size: 11px; }
+img.live-player { object-fit: contain; }
 .live-stats { display: grid; align-content: start; gap: 8px; }
 .live-stats span { padding: 8px 10px; background: #f6f8f4; border: 1px solid #e6ece4; border-radius: 4px; }
 .live-stats small { display: block; color: #85918a; font: 8px "DM Mono", monospace; letter-spacing: .6px; text-transform: uppercase; }

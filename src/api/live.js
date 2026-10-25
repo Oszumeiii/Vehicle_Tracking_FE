@@ -27,6 +27,19 @@ export const listCameras = async () => (await request('/api/v2/stream-sources?li
 export const createCamera = (name, url) =>
   request('/api/v2/stream-sources', { method: 'POST', body: { name, url } })
 
+/** Videos an administrator can replay as a demo camera; null for other users. */
+export async function listDemoVideos() {
+  try {
+    return (await request('/api/v2/demo-videos')).items
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return null
+    throw error
+  }
+}
+
+export const createDemoCamera = (name, path) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'file', path } })
+
 export const updateCamera = (id, changes) =>
   request(`/api/v2/stream-sources/${id}`, { method: 'PATCH', body: changes })
 

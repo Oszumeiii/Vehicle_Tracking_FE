@@ -1,5 +1,6 @@
 import { ALL_VIDEOS, stageLabels } from '../api/extractFrames.js'
 import ExtractedFrames from './ExtractedFrames.jsx'
+import LabelingWorkspace from './LabelingWorkspace.jsx'
 import LiveWorkspace from './LiveWorkspace.jsx'
 import Icon from './Icon.jsx'
 import ProcessedSearch from './ProcessedSearch.jsx'
@@ -23,14 +24,29 @@ function noMatchMessage(mode, selectedSource, summary) {
 }
 
 function DashboardContent(props) {
-  const { error, frames, isLoading, licensePlate, loggedIn, mode, onExtract, onModeChange, onSourceChange, onUseStored, onVideoChange, requestState, reusable, selectedSource, stage, summary, videoFile, videos } = props
+  const { error, frames, isAdmin, isLoading, licensePlate, loggedIn, mode, onExtract, onModeChange, onSourceChange, onUseStored, onVideoChange, requestState, reusable, selectedSource, stage, summary, videoFile, videos } = props
   const tabs = (
     <div className="source-tabs" role="tablist" aria-label="Nguồn video">
       <button aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('upload')} role="tab" type="button"><Icon name="upload" size={14} />Video mới</button>
       <button aria-selected={mode === 'processed'} className={mode === 'processed' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('processed')} role="tab" type="button"><Icon name="clock" size={14} />Video đã xử lý{videos.length ? ` (${videos.length})` : ''}</button>
       <button aria-selected={mode === 'live'} className={mode === 'live' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('live')} role="tab" type="button"><Icon name="video" size={14} />Camera live</button>
+      <button aria-selected={mode === 'labeling'} className={mode === 'labeling' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('labeling')} role="tab" type="button"><Icon name="check" size={14} />Gán nhãn</button>
     </div>
   )
+  if (mode === 'labeling') {
+    return (
+      <div className="extract-workspace">
+        <header className="extract-header">
+          <div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><strong>Gán nhãn độc lập</strong></div>
+          <span className="header-status"><i /> {loggedIn ? 'BLIND LABELLING' : 'SIGN IN REQUIRED'}</span>
+        </header>
+        <div className="live-content">
+          {tabs}
+          {loggedIn ? <LabelingWorkspace isAdmin={isAdmin} /> : <output className="no-matches">Đăng nhập ở thanh bên trái để gán nhãn.</output>}
+        </div>
+      </div>
+    )
+  }
   if (mode === 'live') {
     return (
       <div className="extract-workspace">

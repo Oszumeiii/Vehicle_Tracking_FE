@@ -126,6 +126,7 @@ function App() {
         <DashboardContent
           error={error}
           frames={frames}
+          isAdmin={user?.role === 'admin'}
           isLoading={requestState === 'loading'}
           licensePlate={licensePlate}
           loggedIn={Boolean(user)}

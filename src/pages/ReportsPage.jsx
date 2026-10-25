@@ -1,93 +1,153 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { TopNavBar } from '../components/layout/TopNavBar'
 import { SideNavBar } from '../components/layout/SideNavBar'
 import { ReportsHeaderBanner } from '../features/reports/components/ReportsHeaderBanner'
 import { ReportsFilterToolbar } from '../features/reports/components/ReportsFilterToolbar'
 import { ReportsTable } from '../features/reports/components/ReportsTable'
 import { ReportInspectorPane } from '../features/reports/components/ReportInspectorPane'
-import { mockCasesData } from '../features/reports/data/mockReportsData'
+import { reportService } from '../features/reports/services/reportService'
 
 /**
  * Forensic Evidence History & Case Reports Page (VAIS-Forensic ALPR)
  */
 export function ReportsPage({ onTabChange }) {
-  const [selectedCase, setSelectedCase] = useState(mockCasesData[0])
+  const [casesList, setCasesList] = useState([])
+  const [selectedCase, setSelectedCase] = useState(null)
   const [isInspectorOpen, setIsInspectorOpen] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('#INV-2026-001')
-  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'verified' | 'pending' | 'archived'
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
 
-  // Filter cases based on search term & status
-  const filteredCases = useMemo(() => {
-    return mockCasesData.filter((item) => {
-      const matchQuery =
-        !searchQuery.trim() ||
-        item.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.plate.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.videoSource.toLowerCase().includes(searchQuery.toLowerCase())
-
-      const matchStatus =
-        statusFilter === 'all' || item.status === statusFilter
-
-      return matchQuery && matchStatus
+  const fetchCases = useCallback(() => {
+    reportService.getCases({ search: searchQuery, status: statusFilter }).then((data) => {
+      if (Array.isArray(data)) {
+        setCasesList(data)
+        if (data.length > 0) {
+          setSelectedCase((prev) => {
+            if (prev && data.some((c) => c.id === prev.id)) {
+              return data.find((c) => c.id === prev.id) || data[0]
+            }
+            return data[0]
+          })
+        } else {
+          setSelectedCase(null)
+        }
+      }
     })
   }, [searchQuery, statusFilter])
+
+  // Fetch real cases/sightings from Backend
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchCases()
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [fetchCases])
 
   const handleSelectCase = (caseItem) => {
     setSelectedCase(caseItem)
     setIsInspectorOpen(true)
   }
 
+  // Export current table to CSV with UTF-8 BOM
+  const handleExportCsv = () => {
+    if (casesList.length === 0) {
+      alert('Không có dữ liệu báo cáo nào để xuất.')
+      return
+    }
+
+    const headers = ['Mã hồ sơ', 'Biển số', 'Trạng thái duyệt', 'Trạng thái máy đọc', 'Nguồn video', 'Thời gian']
+    const rows = casesList.map((c) => [
+      c.id,
+      `"${c.plate}"`,
+      `"${c.statusLabel}"`,
+      `"${c.machineStatusLabel || 'Chờ OCR'}"`,
+      `"${c.videoSource}"`,
+      `"${c.timestampFormatted}"`,
+    ])
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', `bao-cao-alpr-${new Date().toISOString().slice(0, 10)}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const verifiedCount = casesList.filter((c) => c.status === 'verified').length
+  const pendingCount = casesList.filter((c) => c.status === 'pending').length
+
   return (
     <div className="h-full flex flex-col font-body-md text-body-md text-on-surface bg-background antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
-      {/* Top Navigation Bar */}
       <TopNavBar activeTab="reports" onTabChange={onTabChange} />
 
-      {/* Main Container with SideNav and Multi-Pane Content */}
       <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        {/* Left Side Navigation Bar */}
         <SideNavBar
-          activeSection="evidence_log"
-          onSectionChange={(sectionId) => {
-            if (sectionId === 'live_tracking' && onTabChange) {
-              onTabChange('dashboard')
-            }
-          }}
-          onOpenNewCase={() => alert('Khởi tạo ca điều tra trích xuất phương tiện mới...')}
+          activeSection="reports"
+          onSectionChange={onTabChange}
+          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
         />
 
-        {/* Center & Right Multi-Pane Workspace Canvas */}
-        <main className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden relative">
-          {/* Page Header Banner with Status Chips & Telemetry */}
-          <ReportsHeaderBanner totalCases="1,482" complianceRate="99.4%" />
+        <main className="flex-1 flex flex-col p-space-lg overflow-y-auto bg-surface-container-low/30">
+          <ReportsHeaderBanner
+            totalCases={casesList.length}
+            verifiedCount={verifiedCount}
+            pendingCount={pendingCount}
+          />
 
-          {/* Filter & Search Toolbar */}
           <ReportsFilterToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            activeFilter={statusFilter}
-            onFilterChange={setStatusFilter}
-            onExportExcel={() => alert('Đang xuất danh sách hồ sơ điều tra sang Excel...')}
-            onCreateCase={() => alert('Mở bảng tạo hồ sơ bằng chứng mới...')}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            totalCount={casesList.length}
+            verifiedCount={verifiedCount}
+            pendingCount={pendingCount}
+            onExportCsv={handleExportCsv}
           />
 
-          {/* Main Layout Body: Table & Interactive Side Preview Panel */}
-          <div className="flex-1 flex overflow-hidden p-space-md gap-space-md">
-            {/* Table Container */}
+          <div className="flex-1 flex gap-space-lg overflow-hidden min-h-[460px] mt-4">
             <ReportsTable
-              cases={filteredCases}
+              cases={casesList}
               selectedCaseId={selectedCase?.id}
               onSelectCase={handleSelectCase}
-              onOpenVideoSession={(c) =>
-                alert(`Đang tải luồng video nguồn ${c.videoSource} đồng bộ tại điểm mốc ${c.queryTime}...`)
-              }
-              onExportPdf={handleSelectCase}
+              onOpenVideoSession={(c) => {
+                if (onTabChange) {
+                  onTabChange('dashboard', {
+                    jobId: c?.jobId,
+                    mediaId: c?.mediaId,
+                    appearanceId: c?.rawId,
+                    startSeconds: c?.startSeconds,
+                    endSeconds: c?.endSeconds,
+                    plate: c?.plate,
+                    videoSource: c?.videoSource,
+                  })
+                }
+              }}
+              onExportPdf={(c) => alert(`Khởi tạo xuất tài liệu PDF cho hồ sơ ${c.id}...`)}
             />
 
-            {/* Persistent Forensic Inspector Pane */}
             {isInspectorOpen && selectedCase && (
               <ReportInspectorPane
                 caseData={selectedCase}
                 onClose={() => setIsInspectorOpen(false)}
+                onCaseUpdated={fetchCases}
+                onOpenVideoSession={(c) => {
+                  if (onTabChange) {
+                    onTabChange('dashboard', {
+                      jobId: c?.jobId,
+                      mediaId: c?.mediaId,
+                      appearanceId: c?.rawId,
+                      startSeconds: c?.startSeconds,
+                      endSeconds: c?.endSeconds,
+                      plate: c?.plate,
+                      videoSource: c?.videoSource,
+                    })
+                  }
+                }}
               />
             )}
           </div>

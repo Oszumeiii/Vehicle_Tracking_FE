@@ -18,7 +18,7 @@ function getInitialSettings() {
   } catch {
     // Fallback to defaults
   }
-  return { topK: '5', threshold: 80, autoplayNext: true }
+  return { topK: '5', autoplayNext: true }
 }
 
 /**
@@ -27,7 +27,6 @@ function getInitialSettings() {
 export function SettingsPage({ onTabChange }) {
   const initial = getInitialSettings()
   const [topK, setTopK] = useState(() => initial.topK || '5')
-  const [threshold, setThreshold] = useState(() => initial.threshold ?? 80)
   const [autoplayNext, setAutoplayNext] = useState(() => initial.autoplayNext ?? true)
   const [isSaving, setIsSaving] = useState(false)
   const [saveSuccessNotice, setSaveSuccessNotice] = useState(false)
@@ -36,7 +35,6 @@ export function SettingsPage({ onTabChange }) {
     setIsSaving(true)
     const settingsPayload = {
       topK,
-      threshold,
       autoplayNext,
       updatedAt: new Date().toISOString(),
     }
@@ -51,96 +49,67 @@ export function SettingsPage({ onTabChange }) {
 
   const handleResetDefaults = () => {
     setTopK('5')
-    setThreshold(80)
     setAutoplayNext(true)
     localStorage.removeItem(SETTINGS_STORAGE_KEY)
-    alert('Đã khôi phục các tham số cấu hình về mặc định: Top 5 đoạn rõ nhất, Ngưỡng tin cậy 80%, Tự động phát tiếp theo: BẬT.')
+    alert('Đã khôi phục các tham số cấu hình về mặc định: Top 5 đoạn rõ nhất, Tự động phát tiếp theo: BẬT.')
   }
 
   return (
     <div className="h-full flex flex-col font-body-md text-on-surface bg-[#f8fafc] antialiased overflow-hidden">
-      {/* Top Application Bar */}
       <TopNavBar activeTab="settings" onTabChange={onTabChange} />
 
-      {/* Main Container with Forensic Rail & Canvas */}
       <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        {/* Side Navigation Rail */}
         <SideNavBar
           activeSection="settings"
-          onSectionChange={(sectionId) => {
-            if (sectionId === 'dashboard' && onTabChange) {
-              onTabChange('dashboard')
-            } else if (sectionId === 'evidence_log' && onTabChange) {
-              onTabChange('reports')
-            }
-          }}
-          onOpenNewCase={() => alert('Khởi tạo ca điều tra mới...')}
+          onSectionChange={onTabChange}
+          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
         />
 
-        {/* Main Minimalist Workspace Canvas */}
         <main className="flex-1 overflow-y-auto bg-[#f8fafc]">
           <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
-            {/* Success Toast Banner */}
             {saveSuccessNotice && (
               <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg flex items-center justify-between text-xs font-semibold animate-fadeIn select-none">
                 <div className="flex items-center gap-2">
                   <MaterialIcon name="check_circle" className="text-emerald-600 text-base" />
-                  <span>Đã lưu thành công các thiết lập hệ thống vào phiên làm việc!</span>
+                  <span>Đã lưu thành công các thiết lập hệ thống!</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSaveSuccessNotice(false)}
-                  className="text-emerald-600 hover:text-emerald-800"
+                  className="text-emerald-600 hover:text-emerald-800 cursor-pointer"
                 >
                   <MaterialIcon name="close" className="text-sm" />
                 </button>
               </div>
             )}
 
-            {/* Tiêu Đề Trang */}
-            <div className="border-b border-slate-200 pb-5 select-none">
-              <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                <span>Hệ thống giám sát phương tiện</span>
-                <MaterialIcon name="chevron_right" className="text-[13px]" />
-                <span className="text-slate-600 font-medium">Cài đặt hệ thống</span>
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 select-none">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Cấu Hình &amp; Thiết Lập Hệ Thống</h1>
+                <p className="text-sm text-slate-500 mt-1">
+                  Quản lý tham số thuật toán ALPR, lưu trữ đám mây và phân quyền tài khoản
+                </p>
               </div>
-              <h1 className="font-headline-xl text-headline-xl text-slate-900 font-bold tracking-tight">
-                Cài đặt hệ thống
-              </h1>
-              <p className="font-body-md text-body-md text-slate-500 mt-1">
-                Quản lý tùy chọn tìm kiếm và thông tin cá nhân
-              </p>
+              <span className="font-mono text-xs bg-slate-200/70 text-slate-700 px-2.5 py-1 rounded-md font-semibold">
+                Bản dựng 2026.10
+              </span>
             </div>
 
-            {/* Khối 1: Tùy Chọn Tìm Kiếm & Hiển Thị */}
             <SearchDisplaySettingsSection
               topK={topK}
               onTopKChange={setTopK}
-              threshold={threshold}
-              onThresholdChange={setThreshold}
               autoplayNext={autoplayNext}
-              onAutoplayChange={setAutoplayNext}
+              onAutoplayNextChange={setAutoplayNext}
             />
 
-            {/* Khối 2: Quản Lý Dữ Liệu & Bộ Nhớ */}
-            <StorageSettingsSection
-              usedGB={1.2}
-              totalGB={16}
-              onClearCache={() => {}}
-            />
+            <StorageSettingsSection />
 
-            {/* Khối 3: Thông Tin Tài Khoản */}
-            <AccountSettingsSection
-              onPasswordChange={() =>
-                alert('Yêu cầu đổi mật khẩu FIPS-140-2: Vui lòng nhập mật khẩu hiện tại và mã khóa bảo mật SmartCard PKI.')
-              }
-            />
+            <AccountSettingsSection />
 
-            {/* Khối 4: Cụm Nút Hành Động Dưới Cùng */}
             <SettingsActionFooter
-              onResetDefaults={handleResetDefaults}
-              onSaveSettings={handleSaveSettings}
               isSaving={isSaving}
+              onSave={handleSaveSettings}
+              onReset={handleResetDefaults}
             />
           </div>
         </main>

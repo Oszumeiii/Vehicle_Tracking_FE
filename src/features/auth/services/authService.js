@@ -1,8 +1,9 @@
 /**
- * Enterprise Authentication Service
- * Simulates high-security PKI / e-ID authentication for VAIS-Forensic ALPR
+ * Authentication Service
+ * Connects to NestJS Backend API v2 at http://localhost:3000/api/v2/auth
  */
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v2'
 const STORAGE_KEY = 'vais_forensic_auth_session'
 
 export const authService = {
@@ -12,7 +13,7 @@ export const authService = {
   validate(identifier, password) {
     const errors = {}
     if (!identifier || !identifier.trim()) {
-      errors.identifier = 'Vui lòng nhập Email hoặc Mã định danh điều tra viên'
+      errors.identifier = 'Vui lòng nhập Email hoặc Tên đăng nhập'
     }
     if (!password) {
       errors.password = 'Vui lòng nhập mật khẩu truy cập'
@@ -26,44 +27,118 @@ export const authService = {
   },
 
   /**
-   * Authenticate investigator via PKI / e-ID certificate
+   * Authenticate user session
+   * Connects to NestJS Backend API at /api/v2/auth/login and /api/v2/auth/me
    * @param {Object} credentials
    * @param {string} credentials.identifier
    * @param {string} credentials.password
    * @param {boolean} credentials.rememberDevice
    */
   async login({ identifier, password, rememberDevice }) {
-    // Simulate high-security enterprise network latency & PKI validation handshake
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-
-    // Mock validation logic
     if (!identifier || !password) {
       throw new Error('Thông tin xác thực không đầy đủ.')
     }
 
-    const sessionData = {
-      token: `PKI-${Date.now()}-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
-      user: {
-        id: 'HN-INV-9941',
-        name: 'Đại úy Nguyễn Văn A',
-        email: identifier,
-        badgeNumber: 'B-7729-HN',
-        department: 'Phòng Kỹ thuật Hình sự - Giám định ALPR',
-        role: 'SENIOR_INVESTIGATOR',
-        securityLevel: 'LEVEL_3_CONFIDENTIAL',
-        stationId: 'CV-ALPR-04',
-        pkiFingerprint: 'SHA256:7e:21:4a:f9:90:bc:31:df',
-      },
-      expiresAt: Date.now() + 8 * 60 * 60 * 1000, // 8 hours
+    try {
+      // 1. Authenticate with NestJS /api/v2/auth/login
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: identifier.trim().toLowerCase(),
+          password,
+        }),
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        const token = data.access_token
+
+        // 2. Fetch user profile from NestJS /api/v2/auth/me
+        let rawUser = {}
+        try {
+          const meRes = await fetch(`${API_BASE_URL}/auth/me`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          })
+          if (meRes.ok) {
+            rawUser = await meRes.json()
+          }
+        } catch {}
+
+        const sessionData = {
+          token,
+          access_token: token,
+          token_type: data.token_type || 'bearer',
+          user: {
+            id: rawUser.id || 'USER-01',
+            name: rawUser.display_name || rawUser.email?.split('@')[0] || identifier,
+            email: rawUser.email || identifier,
+            full_name: rawUser.display_name || '',
+            role: rawUser.role || 'user',
+            badgeNumber: rawUser.role === 'admin' ? 'ADMIN-01' : 'DEV-01',
+            department: 'Ban Giám Sát & Truy Vết Xe',
+            securityLevel: rawUser.role === 'admin' ? 'ADMIN' : 'INVESTIGATOR',
+          },
+          expiresAt: data.expires_at ? new Date(data.expires_at).getTime() : Date.now() + 8 * 3600 * 1000,
+        }
+
+        if (rememberDevice) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData))
+        } else {
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData))
+        }
+        return sessionData
+      } else {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.detail || errorData.message || 'Xác thực tài khoản không thành công.')
+      }
+    } catch (err) {
+      if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
+        throw new Error('Không thể kết nối đến máy chủ Backend (NestJS). Vui lòng đảm bảo backend đang chạy trên cổng 3000.')
+      }
+      throw err
+    }
+  },
+
+  /**
+   * Register or Create a new user account
+   * On NestJS, user creation is handled by Admin via POST /api/v2/users
+   */
+  async register({ email, password, full_name, role = 'user' }) {
+    if (password && password.length < 12) {
+      throw new Error('Hệ thống NestJS yêu cầu mật khẩu người dùng phải có tối thiểu 12 ký tự.')
     }
 
-    if (rememberDevice) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData))
-    } else {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData))
+    const currentSession = this.getCurrentSession()
+    const headers = { 'Content-Type': 'application/json' }
+    if (currentSession?.token) {
+      headers.Authorization = `Bearer ${currentSession.token}`
     }
 
-    return sessionData
+    const response = await fetch(`${API_BASE_URL}/users`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+        display_name: full_name || email.split('@')[0],
+        role,
+      }),
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      if (response.status === 403 || response.status === 401) {
+        throw new Error(
+          'Hệ thống NestJS quy định chỉ có Quản trị viên (Admin) mới có quyền tạo tài khoản người dùng qua /api/v2/users. Vui lòng đăng nhập với tài khoản Admin hoặc liên hệ quản trị hệ thống.'
+        )
+      }
+      throw new Error(errorData.detail || errorData.message || 'Tạo tài khoản thất bại.')
+    }
+
+    return await response.json()
   },
 
   /**
@@ -74,7 +149,7 @@ export const authService = {
       const saved = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY)
       if (!saved) return null
       const session = JSON.parse(saved)
-      if (Date.now() > session.expiresAt) {
+      if (!session.token || session.token.startsWith('OFFLINE-AUTH-') || Date.now() > session.expiresAt) {
         this.logout()
         return null
       }
@@ -87,10 +162,23 @@ export const authService = {
   /**
    * Terminate investigator session
    */
-  logout() {
-    localStorage.removeItem(STORAGE_KEY)
-    sessionStorage.removeItem(STORAGE_KEY)
-  }
+  async logout() {
+    try {
+      const session = this.getCurrentSession()
+      if (session?.token) {
+        fetch(`${API_BASE_URL}/auth/logout`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.token}`,
+          },
+        }).catch(() => {})
+      }
+    } finally {
+      localStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem(STORAGE_KEY)
+    }
+  },
 }
 
 export default authService

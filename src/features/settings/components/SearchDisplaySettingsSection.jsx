@@ -7,10 +7,8 @@ import { MaterialIcon } from '../../../components/common/MaterialIcon'
 export function SearchDisplaySettingsSection({
   topK = '5',
   onTopKChange,
-  threshold = 80,
-  onThresholdChange,
   autoplayNext = true,
-  onAutoplayChange,
+  onAutoplayNextChange,
 }) {
   const topKOptions = [
     { value: '3', label: 'Top 3' },
@@ -65,43 +63,7 @@ export function SearchDisplaySettingsSection({
           </div>
         </div>
 
-        {/* Ngưỡng độ chính xác tối thiểu (Confidence Threshold) */}
-        <div className="pt-5 border-t border-slate-100">
-          <div className="flex items-center justify-between mb-2">
-            <label
-              className="font-label-md text-label-md font-medium text-slate-900"
-              htmlFor="threshold-slider"
-            >
-              Ngưỡng độ chính xác tối thiểu (Confidence Threshold)
-            </label>
 
-            {/* Badge hiển thị số */}
-            <div className="flex items-center gap-0.5 px-2.5 py-0.5 bg-blue-50 border border-blue-200 rounded text-[#2563eb] font-mono text-code-tabular font-bold text-xs">
-              <span id="threshold-val">{threshold}</span>%
-            </div>
-          </div>
-
-          <div className="py-1">
-            <input
-              id="threshold-slider"
-              type="range"
-              min="50"
-              max="100"
-              value={threshold}
-              onChange={(e) => onThresholdChange(Number(e.target.value))}
-              className="w-full bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer accent-[#2563eb]"
-            />
-            <div className="flex justify-between font-mono text-code-sm text-slate-400 mt-1.5">
-              <span>50% (Độ nhạy cao)</span>
-              <span className="text-[#2563eb] font-medium">80% (Khuyến nghị chuẩn)</span>
-              <span>100% (Tuyệt đối)</span>
-            </div>
-          </div>
-
-          <p className="font-body-sm text-body-sm text-slate-500 mt-2">
-            Hệ thống chỉ hiển thị các đoạn video có độ khớp biển số cao hơn mức này.
-          </p>
-        </div>
 
         {/* Tự động phát video tiếp theo */}
         <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-4">
@@ -122,7 +84,7 @@ export function SearchDisplaySettingsSection({
               id="autoplay-switch"
               type="checkbox"
               checked={autoplayNext}
-              onChange={(e) => onAutoplayChange(e.target.checked)}
+              onChange={(e) => onAutoplayNextChange && onAutoplayNextChange(e.target.checked)}
               className="sr-only peer"
             />
             <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563eb]" />

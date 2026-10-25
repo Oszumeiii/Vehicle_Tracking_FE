@@ -4,7 +4,7 @@ import { MaterialIcon } from '../../../components/common/MaterialIcon'
 /**
  * Bottom metadata bar of the forensic login card
  */
-export function AuthCardFooter({ sessionId = 'SEC-88429-ALPR', stationId = 'CV-ALPR-04' }) {
+export function AuthCardFooter({ sessionId = 'SES-88429-TRACK', stationId = 'NODE-01' }) {
   return (
     <div className="px-6 py-2.5 bg-slate-50 border-t border-slate-200 flex justify-between items-center select-none">
       <div className="flex items-center gap-1.5 text-secondary">
@@ -14,7 +14,7 @@ export function AuthCardFooter({ sessionId = 'SEC-88429-ALPR', stationId = 'CV-A
         </span>
       </div>
       <div className="flex items-center gap-1 text-slate-500 font-mono text-[10px]">
-        <span>MÃ TRẠM:</span>
+        <span>MÃ NODE:</span>
         <span className="font-semibold text-slate-700">{stationId}</span>
       </div>
     </div>

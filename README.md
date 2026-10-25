@@ -28,3 +28,6 @@ npm run build
 ```bash
 npm run preview
 ```
+## 🔑 Tài khoản đăng nhập mặc định (Admin)
+- **Email:** `admin@example.com`
+- **Mật khẩu:** `AdminPassword123!`

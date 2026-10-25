@@ -17,22 +17,22 @@ export function AuthCardHeader() {
         </div>
       </div>
 
-      {/* Institutional Micro-Badge */}
+      {/* Project Micro-Badge */}
       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200/70 text-primary mb-2.5">
         <span className="w-1.5 h-1.5 rounded-full bg-primary" />
         <span className="text-[10px] uppercase tracking-wider font-semibold">
-          HỆ THỐNG AN NINH &amp; GIÁM SÁT KỸ THUẬT SỐ NỘI BỘ - BẢO MẬT CẤP ĐỘ 3
+          ĐỒ ÁN CHUYÊN NGÀNH PBL6 - NHÓM PHÁT TRIỂN PHẦN MỀM
         </span>
       </div>
 
       {/* Main Title */}
       <h1 className="text-headline-lg text-slate-900 tracking-tight font-bold">
-        HỆ THỐNG TRUY VẾT PHƯƠNG TIỆN
+        HỆ THỐNG THEO DÕI PHƯƠNG TIỆN
       </h1>
 
       {/* Subtitle */}
       <p className="text-body-md text-secondary mt-1 max-w-[380px]">
-        Nền tảng hỗ trợ điều tra và tìm kiếm xe qua video giám sát
+        Hệ thống nhận diện biển số và theo dõi phương tiện qua video camera
       </p>
     </div>
   )

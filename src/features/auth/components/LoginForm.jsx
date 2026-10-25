@@ -5,17 +5,17 @@ import { authService } from '../services/authService'
 
 /**
  * Investigator Authentication Form
- * Supports PKI simulation, password visibility toggle, validation, and real-time state feedback
+ * Login-only interface connected to NestJS Backend & PostgreSQL Authentication
  */
 export function LoginForm({ onSuccess }) {
   const { login } = useAuth()
 
-  const [identifier, setIdentifier] = useState('canbo.dieutra@giamdinh.gov.vn')
-  const [password, setPassword] = useState('TokenPassphrase#2025')
+  const [identifier, setIdentifier] = useState('admin@example.com')
+  const [password, setPassword] = useState('AdminPassword123!')
   const [rememberDevice, setRememberDevice] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
 
-  // Status states: 'idle' | 'validating' | 'loading' | 'success' | 'error'
+  // Status states: 'idle' | 'loading' | 'success' | 'error'
   const [status, setStatus] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
 
@@ -39,7 +39,7 @@ export function LoginForm({ onSuccess }) {
       if (onSuccess) {
         setTimeout(() => {
           onSuccess(session)
-        }, 1200)
+        }, 1000)
       } else {
         setTimeout(() => {
           setStatus('idle')
@@ -47,7 +47,7 @@ export function LoginForm({ onSuccess }) {
       }
     } catch (err) {
       setStatus('error')
-      setErrorMessage(err.message || 'Xác thực không thành công. Vui lòng kiểm tra lại thông tin.')
+      setErrorMessage(err.message || 'Xác thực tài khoản không thành công. Vui lòng kiểm tra lại thông tin.')
     }
   }
 
@@ -64,8 +64,8 @@ export function LoginForm({ onSuccess }) {
         >
           <MaterialIcon name="error" className="text-[18px] shrink-0 mt-0.5 text-red-600" />
           <div className="flex-1">
-            <span className="font-semibold block">Lỗi xác thực</span>
-            <span>{errorMessage}</span>
+            <span className="font-semibold block text-red-800">Lỗi xác thực</span>
+            <span className="text-red-700">{errorMessage}</span>
           </div>
           <button 
             type="button" 
@@ -78,49 +78,43 @@ export function LoginForm({ onSuccess }) {
         </div>
       )}
 
-      {/* Field 1: Officer ID / Email */}
+      {/* Field: User Email / Account */}
       <div className="flex flex-col space-y-1">
         <div className="flex justify-between items-center">
-          <label 
-            className="text-label-md font-semibold text-slate-800" 
-            htmlFor="investigator-id"
-          >
-            Email / Mã định danh điều tra viên
+          <label className="text-label-md font-semibold text-slate-800" htmlFor="investigator-id">
+            Email tài khoản
           </label>
           <span className="font-mono text-[10px] text-secondary">
-            Định dạng PKI / e-ID
+            Tài khoản nghiệp vụ
           </span>
         </div>
 
         <div className="relative flex items-center">
           <span className="absolute left-3 text-secondary flex items-center pointer-events-none">
-            <MaterialIcon name="badge" className="text-[18px]" />
+            <MaterialIcon name="mail" className="text-[18px]" />
           </span>
           <input
             id="investigator-id"
-            type="text"
+            type="email"
             required
             autoComplete="username"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             disabled={isLoading || isSuccess}
-            placeholder="canbo.dieutra@giamdinh.gov.vn"
-            className="w-full h-10 pl-9 pr-3 text-slate-800 bg-surface-container-lowest border border-slate-300 rounded-lg text-body-md placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
+            placeholder="user@example.com"
+            className="w-full h-10 pl-9 pr-3 text-slate-800 bg-surface-container-lowest border border-slate-300 rounded-lg text-body-md placeholder:text-outline focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
           />
         </div>
       </div>
 
-      {/* Field 2: Password */}
+      {/* Field: Password */}
       <div className="flex flex-col space-y-1">
         <div className="flex justify-between items-center">
-          <label 
-            className="text-label-md font-semibold text-slate-800" 
-            htmlFor="password"
-          >
+          <label className="text-label-md font-semibold text-slate-800" htmlFor="password">
             Mật khẩu truy cập
           </label>
           <span className="text-label-sm text-secondary">
-            Tiêu chuẩn FIPS-140-2
+            Tối thiểu 6 ký tự
           </span>
         </div>
 
@@ -136,8 +130,8 @@ export function LoginForm({ onSuccess }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading || isSuccess}
-            placeholder="••••••••••••••••"
-            className="w-full h-10 pl-9 pr-10 text-slate-800 bg-surface-container-lowest border border-slate-300 rounded-lg text-body-md placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
+            placeholder="••••••••"
+            className="w-full h-10 pl-9 pr-10 text-slate-800 bg-surface-container-lowest border border-slate-300 rounded-lg text-body-md placeholder:text-outline focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
           />
           <button
             type="button"
@@ -145,7 +139,6 @@ export function LoginForm({ onSuccess }) {
             disabled={isLoading || isSuccess}
             className="absolute right-2.5 p-1 text-secondary hover:text-slate-900 rounded-md focus:outline-none transition-colors"
             title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           >
             <MaterialIcon 
               name={showPassword ? 'visibility_off' : 'visibility'} 
@@ -163,19 +156,19 @@ export function LoginForm({ onSuccess }) {
             checked={rememberDevice}
             onChange={(e) => setRememberDevice(e.target.checked)}
             disabled={isLoading || isSuccess}
-            className="w-4 h-4 rounded text-primary-container border-slate-300 focus:ring-primary-container/20 focus:ring-offset-0 cursor-pointer"
+            className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-200 cursor-pointer"
           />
           <span className="text-body-sm text-slate-700 group-hover:text-slate-900 transition-colors">
-            Ghi nhớ phiên đăng nhập trên thiết bị chuyên dụng này
+            Ghi nhớ đăng nhập
           </span>
         </label>
         <a
           href="#forgot-password"
           onClick={(e) => {
             e.preventDefault()
-            alert('Vui lòng liên hệ Quản trị viên Trung tâm Dữ liệu hoặc hotline 1900-8198 để cấp lại khóa PKI.')
+            alert('Vui lòng liên hệ Quản trị viên hệ thống để được cấp lại mật khẩu.')
           }}
-          className="text-label-md font-medium text-primary hover:text-blue-700 transition-colors whitespace-nowrap ml-2"
+          className="text-label-md font-medium text-blue-600 hover:text-blue-800 transition-colors whitespace-nowrap ml-2"
         >
           Quên mật khẩu?
         </a>
@@ -186,23 +179,23 @@ export function LoginForm({ onSuccess }) {
         <button
           type="submit"
           disabled={isLoading || isSuccess}
-          className={`w-full h-11 text-white text-label-md font-semibold tracking-wide uppercase rounded-lg flex items-center justify-center gap-2 shadow-xs transition-all duration-200 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-primary-container/40 focus:ring-offset-1 ${
+          className={`w-full h-11 text-white text-label-md font-semibold tracking-wide uppercase rounded-lg flex items-center justify-center gap-2 shadow-xs transition-all duration-200 active:scale-[0.99] focus:outline-none ${
             isSuccess
               ? 'bg-emerald-600 hover:bg-emerald-700'
               : isLoading
-              ? 'bg-primary-container opacity-90 cursor-wait'
-              : 'bg-primary-container hover:bg-blue-700 active:bg-blue-800'
+              ? 'bg-blue-600 opacity-90 cursor-wait'
+              : 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800'
           }`}
         >
           {isLoading ? (
             <>
               <MaterialIcon name="progress_activity" className="text-[18px] animate-spin" />
-              <span>ĐANG XÁC THỰC DANH TÍNH PKI...</span>
+              <span>ĐANG XÁC THỰC...</span>
             </>
           ) : isSuccess ? (
             <>
               <MaterialIcon name="check_circle" className="text-[18px]" />
-              <span>XÁC THỰC THÀNH CÔNG</span>
+              <span>ĐĂNG NHẬP THÀNH CÔNG</span>
             </>
           ) : (
             <>
@@ -213,38 +206,12 @@ export function LoginForm({ onSuccess }) {
         </button>
       </div>
 
-      {/* Divider with Clean Badge */}
-      <div className="relative my-space-lg flex items-center justify-center select-none pt-1">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-slate-200" />
-        </div>
-        <span className="relative px-3 bg-surface-container-lowest font-mono text-[10px] text-slate-400 uppercase tracking-widest">
-          XÁC THỰC CÔNG VỤ
-        </span>
-      </div>
-
-      {/* Footer Card Area: Switch to Register & Regulatory Warning */}
-      <div className="flex flex-col items-center space-y-3 pt-1">
-        <div className="text-body-md text-secondary select-none">
-          <span>Chưa có tài khoản công vụ?</span>
-          <a
-            href="#register"
-            onClick={(e) => {
-              e.preventDefault()
-              alert('Cổng đăng ký tài khoản công vụ yêu cầu chữ ký số Ban Cơ yếu Chính phủ hoặc giấy ủy quyền từ đơn vị công tác.')
-            }}
-            className="font-semibold text-primary hover:text-blue-700 ml-1.5 inline-flex items-center gap-0.5"
-          >
-            <span>Đăng ký ngay</span>
-            <MaterialIcon name="open_in_new" className="text-[14px]" />
-          </a>
-        </div>
-
-        {/* Compliance and PKI Digital Signature Notice */}
-        <div className="w-full bg-slate-50 border border-slate-200/80 rounded-lg p-space-sm flex items-start gap-2.5 text-left">
-          <MaterialIcon name="verified" className="text-primary text-[18px] shrink-0 mt-0.5" />
-          <p className="text-[11px] leading-[15px] text-secondary">
-            Yêu cầu xác thực chứng thư số chuyên dùng <strong>PKI / SmartCard</strong> và mã xác thực 2 lớp (2FA) theo Nghị định quy định về an ninh điều tra thông tin giao thông.
+      {/* Internal Security Policy Notice */}
+      <div className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-left mt-3">
+        <div className="flex items-start gap-2">
+          <MaterialIcon name="lock" className="text-slate-600 text-[18px] shrink-0 mt-0.5" />
+          <p className="text-[12px] leading-[17px] text-slate-600">
+            <strong>Chính sách nội bộ:</strong> Đăng ký tài khoản mới không công khai. Việc cấp tài khoản chỉ được thực hiện bởi thành viên đã đăng nhập tại mục <em>Cài đặt hệ thống</em>.
           </p>
         </div>
       </div>

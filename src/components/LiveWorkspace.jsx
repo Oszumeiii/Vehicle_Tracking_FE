@@ -140,6 +140,11 @@ function Stats({ session }) {
   return (
     <div className="live-stats">
       {items.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+      {stats.sampling_scale < 1 && (
+        <span className="live-shared" title="Nhiều camera dùng chung GPU nên detector lấy mẫu ít frame hơn">
+          <small>Chia GPU</small><strong>×{stats.sampling_scale}</strong>
+        </span>
+      )}
     </div>
   )
 }
@@ -329,6 +334,7 @@ function LiveWorkspace({ licensePlate }) {
               <h2>{camera.name}</h2>
               <span className={`live-status ${session?.status || 'idle'}`}><i />{session ? sessionLabels[session.status] : 'Chưa chạy'}</span>
               {session?.error_code && <span className="live-error">{session.error_code}</span>}
+              {session?.status === 'queued' && <span className="live-muted">Đang chờ GPU: một job upload đang chạy, hoặc đã đủ số camera chạy cùng lúc.</span>}
               <span className="live-muted">SSE: {stream || '—'}</span>
             </div>
             <div className="live-actions">

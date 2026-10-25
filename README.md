@@ -61,6 +61,7 @@ Tài khoản do quản trị viên tạo ở backend (`npm run admin:create`, `P
 Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cần backend có migration `0004`–`0006` và worker đang chạy):
 
 - Thêm camera bằng tên và URL YouTube Live; danh sách camera hiện trạng thái phiên và chế độ 24/7.
+- **Camera demo** (chỉ admin): chọn một video trong `data/demo-videos/` của backend ở ô nguồn camera. Video được phát lại theo vòng lặp như một luồng thật, nên demo không cần mạng. Vì không có trình phát YouTube, khung hình mới nhất có biển số được hiện và làm mới mỗi 3 giây. Kịch bản demo nằm trong `docs/DEMO.md` của backend.
 - Trình phát YouTube nhúng (`embed_url`) đặt cạnh số liệu real-time: track, frame đọc/bỏ, độ trễ xử lý, độ trễ nguồn, track đang mở.
 - **Bật phiên / Dừng phiên**, công tắc **Chạy 24/7** (worker tự bật lại phiên; dừng thủ công sẽ tắt 24/7).
 - **Biển số real-time:** mỗi track vừa đọc hiện ngay qua SSE, kèm crop, giờ chụp và mức tin cậy; bấm vào để xem các keyframe còn lưu với khung biển số. Biển nhập ở ô **Tìm biển số** (khớp hoặc lệch 1 ký tự) và biển có cảnh báo được tô nổi.

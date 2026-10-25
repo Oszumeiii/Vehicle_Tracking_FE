@@ -4,9 +4,12 @@ import {
   ACTIVE,
   addWatch,
   cameraResults,
+  cameraSnapshot,
   createCamera,
+  createDemoCamera,
   deleteCamera,
   listCameras,
+  listDemoVideos,
   listWatchlist,
   removeWatch,
   sessionLabels,
@@ -56,17 +59,53 @@ function beep() {
   }
 }
 
+/** Demo cameras have no player: show the latest frame with a plate, refreshed while running. */
+function SnapshotPlayer({ camera, running }) {
+  const [src, setSrc] = useState(null)
+  useEffect(() => {
+    let alive = true
+    let current = null
+    const load = () =>
+      cameraSnapshot(camera.id)
+        .then((next) => {
+          if (!alive) return next && URL.revokeObjectURL(next)
+          if (current) URL.revokeObjectURL(current)
+          current = next
+          setSrc(next)
+        })
+        .catch(() => {})
+    load()
+    const timer = running ? setInterval(load, 3000) : null
+    return () => {
+      alive = false
+      clearInterval(timer)
+      if (current) URL.revokeObjectURL(current)
+    }
+  }, [camera.id, running])
+  return src ? (
+    <img alt={`Khung hình mới nhất của ${camera.name}`} className="live-player" src={src} />
+  ) : (
+    <div className="live-player placeholder">Video demo: {camera.url}. Khung hình sẽ hiện khi có biển số đầu tiên.</div>
+  )
+}
+
 function CameraForm({ onCreated }) {
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  const [demo, setDemo] = useState('')
+  const [demoVideos, setDemoVideos] = useState(null)
   const [error, setError] = useState('')
+  useEffect(() => {
+    listDemoVideos().then(setDemoVideos).catch(() => setDemoVideos(null))
+  }, [])
   const submit = async (event) => {
     event.preventDefault()
     setError('')
     try {
-      onCreated(await createCamera(name.trim(), url.trim()))
+      onCreated(await (demo ? createDemoCamera(name.trim(), demo) : createCamera(name.trim(), url.trim())))
       setName('')
       setUrl('')
+      setDemo('')
     } catch (createError) {
       setError(createError.message)
     }
@@ -74,7 +113,13 @@ function CameraForm({ onCreated }) {
   return (
     <form className="live-camera-form" onSubmit={submit}>
       <input aria-label="Tên camera" onChange={(event) => setName(event.target.value)} placeholder="Tên camera" required value={name} />
-      <input aria-label="URL YouTube Live" onChange={(event) => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" required type="url" value={url} />
+      {demoVideos?.length > 0 && (
+        <select aria-label="Nguồn camera" onChange={(event) => setDemo(event.target.value)} value={demo}>
+          <option value="">YouTube Live</option>
+          {demoVideos.map((video) => <option key={video.path} value={video.path}>Video demo: {video.path}</option>)}
+        </select>
+      )}
+      {!demo && <input aria-label="URL YouTube Live" onChange={(event) => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" required type="url" value={url} />}
       <button className="live-button primary" type="submit"><Icon name="video" size={14} />Thêm camera</button>
       {error && <span className="live-error">{error}</span>}
     </form>
@@ -308,12 +353,14 @@ function LiveWorkspace({ licensePlate }) {
           <div className="live-stage">
             {camera.embed_url ? (
               <iframe allow="autoplay; encrypted-media" className="live-player" src={`${camera.embed_url}?autoplay=1&mute=1`} title={`Trình phát ${camera.name}`} />
+            ) : camera.source_type === 'file' ? (
+              <SnapshotPlayer camera={camera} running={Boolean(active)} />
             ) : (
               <div className="live-player placeholder">Không nhúng được link kênh; mở trực tiếp trên YouTube.</div>
             )}
             <Stats session={session} />
           </div>
-          <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>
+          {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p> : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
             {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (

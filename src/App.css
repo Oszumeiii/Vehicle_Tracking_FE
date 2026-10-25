@@ -464,6 +464,7 @@ button { cursor: pointer; }
 img.live-player { object-fit: contain; }
 .live-stats { display: grid; align-content: start; gap: 8px; }
 .live-stats span { padding: 8px 10px; background: #f6f8f4; border: 1px solid #e6ece4; border-radius: 4px; }
+.live-stats .live-shared strong { color: #9a5b0f; }
 .live-stats small { display: block; color: #85918a; font: 8px "DM Mono", monospace; letter-spacing: .6px; text-transform: uppercase; }
 .live-stats strong { color: #2f4637; font: 600 15px "DM Mono", monospace; }
 .live-tabs { margin-top: 14px; grid-template-columns: repeat(4, 1fr); }

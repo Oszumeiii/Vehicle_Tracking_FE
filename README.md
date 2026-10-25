@@ -70,3 +70,11 @@ Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cầ
 - **Watchlist:** thêm hoặc bỏ biển theo dõi; khi camera đọc được biển đó sẽ hiện cảnh báo (có tùy chọn âm báo).
 
 Stream sự kiện được đọc bằng `fetch` (vì `EventSource` không gửi được header Bearer) và tự nối lại bằng `Last-Event-ID`. Vite dev proxy chuyển SSE bình thường; khi triển khai sau reverse proxy cần tắt buffer cho `/api/v2/live-events/stream`.
+
+## Gán nhãn độc lập
+
+Tab **Gán nhãn** dùng để hiệu chỉnh ngưỡng tin cậy của camera live (cần backend có migration `0008_evaluation`):
+
+- **Admin** tạo bộ mẫu từ một camera, chọn số mẫu mỗi khoảng confidence; backend lấy mẫu phân tầng.
+- **Người gán nhãn** xem 5 crop và một keyframe của từng track, gõ biển đọc được (Enter để lưu), hoặc chọn *Không đọc được*, *Bỏ qua*, *Quay lại*. Biển máy đọc, confidence và review đều được ẩn để nhãn thật sự độc lập.
+- **Báo cáo ngưỡng** (admin): precision và coverage theo từng ngưỡng (biểu đồ và bảng), ngưỡng đề xuất theo precision mục tiêu, độ đồng thuận giữa người gán và độ chính xác theo khoảng confidence. Chỉ mẫu được mọi người gán đồng ý mới được tính.

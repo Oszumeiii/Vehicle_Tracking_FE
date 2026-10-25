@@ -55,3 +55,17 @@ Tìm lại không cần xử lý lại (tab **Video đã xử lý**). Kết qu�
 - Chọn lại một file đã xử lý (trùng tên và dung lượng) ở tab **Video mới** sẽ hiện gợi ý dùng kết quả đã lưu.
 
 Tài khoản do quản trị viên tạo ở backend (`npm run admin:create`, `POST /api/v2/users`).
+
+## Camera live (YouTube Live)
+
+Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cần backend có migration `0004`–`0006` và worker đang chạy):
+
+- Thêm camera bằng tên và URL YouTube Live; danh sách camera hiện trạng thái phiên và chế độ 24/7.
+- Trình phát YouTube nhúng (`embed_url`) đặt cạnh số liệu real-time: track, frame đọc/bỏ, độ trễ xử lý, độ trễ nguồn, track đang mở.
+- **Bật phiên / Dừng phiên**, công tắc **Chạy 24/7** (worker tự bật lại phiên; dừng thủ công sẽ tắt 24/7).
+- **Biển số real-time:** mỗi track vừa đọc hiện ngay qua SSE, kèm crop, giờ chụp và mức tin cậy; bấm vào để xem các keyframe còn lưu với khung biển số. Biển nhập ở ô **Tìm biển số** (khớp hoặc lệch 1 ký tự) và biển có cảnh báo được tô nổi.
+- **Lịch sử:** kết quả đã lưu của camera, gộp theo lượt xuất hiện (`group_by=sighting`), lọc theo biển đang tìm.
+- **Vùng loại trừ:** kéo chuột trên khung hình mới nhất của camera để khoanh biển tên đường hoặc bảng cố định; áp dụng từ phiên kế tiếp.
+- **Watchlist:** thêm hoặc bỏ biển theo dõi; khi camera đọc được biển đó sẽ hiện cảnh báo (có tùy chọn âm báo).
+
+Stream sự kiện được đọc bằng `fetch` (vì `EventSource` không gửi được header Bearer) và tự nối lại bằng `Last-Event-ID`. Vite dev proxy chuyển SSE bình thường; khi triển khai sau reverse proxy cần tắt buffer cho `/api/v2/live-events/stream`.

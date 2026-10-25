@@ -1,5 +1,6 @@
 import { ALL_VIDEOS, stageLabels } from '../api/extractFrames.js'
 import ExtractedFrames from './ExtractedFrames.jsx'
+import LiveWorkspace from './LiveWorkspace.jsx'
 import Icon from './Icon.jsx'
 import ProcessedSearch from './ProcessedSearch.jsx'
 import VideoUpload from './VideoUpload.jsx'
@@ -23,6 +24,27 @@ function noMatchMessage(mode, selectedSource, summary) {
 
 function DashboardContent(props) {
   const { error, frames, isLoading, licensePlate, loggedIn, mode, onExtract, onModeChange, onSourceChange, onUseStored, onVideoChange, requestState, reusable, selectedSource, stage, summary, videoFile, videos } = props
+  const tabs = (
+    <div className="source-tabs" role="tablist" aria-label="Nguồn video">
+      <button aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('upload')} role="tab" type="button"><Icon name="upload" size={14} />Video mới</button>
+      <button aria-selected={mode === 'processed'} className={mode === 'processed' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('processed')} role="tab" type="button"><Icon name="clock" size={14} />Video đã xử lý{videos.length ? ` (${videos.length})` : ''}</button>
+      <button aria-selected={mode === 'live'} className={mode === 'live' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('live')} role="tab" type="button"><Icon name="video" size={14} />Camera live</button>
+    </div>
+  )
+  if (mode === 'live') {
+    return (
+      <div className="extract-workspace">
+        <header className="extract-header">
+          <div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><strong>Camera live</strong></div>
+          <span className="header-status"><i /> {loggedIn ? 'YOUTUBE LIVE' : 'SIGN IN REQUIRED'}</span>
+        </header>
+        <div className="live-content">
+          {tabs}
+          {loggedIn ? <LiveWorkspace licensePlate={licensePlate} /> : <output className="no-matches">Đăng nhập ở thanh bên trái để quản lý camera live.</output>}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="extract-workspace">
       <header className="extract-header">
@@ -37,10 +59,7 @@ function DashboardContent(props) {
         </section>
         <section className="upload-panel" aria-label="Nguồn video">
           <div className="upload-panel-heading"><div><span className="panel-step">01</span><div><h2>Nguồn video</h2><p>Video mới hoặc kết quả đã lưu</p></div></div><Icon name="film" size={20} /></div>
-          <div className="source-tabs" role="tablist" aria-label="Nguồn video">
-            <button aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('upload')} role="tab" type="button"><Icon name="upload" size={14} />Video mới</button>
-            <button aria-selected={mode === 'processed'} className={mode === 'processed' ? 'active' : ''} disabled={isLoading} onClick={() => onModeChange('processed')} role="tab" type="button"><Icon name="clock" size={14} />Video đã xử lý{videos.length ? ` (${videos.length})` : ''}</button>
-          </div>
+          {tabs}
           {mode === 'upload' ? (
             <VideoUpload videoFile={videoFile} isLoading={isLoading} licensePlate={licensePlate} loggedIn={loggedIn} onExtract={onExtract} onVideoChange={onVideoChange} stageLabel={stageLabels[stage] || stage} />
           ) : (

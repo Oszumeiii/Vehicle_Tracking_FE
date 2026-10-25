@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Icon from './Icon.jsx'
 
 // Keyframes are whole source frames; outline the detected plate (bbox in frame pixels).
-function FrameImage({ frame, index }) {
+export function FrameImage({ frame, index }) {
   const [size, setSize] = useState(null)
   const box = frame.bbox && size
     ? {

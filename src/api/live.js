@@ -1,0 +1,107 @@
+import { ApiError, request } from './client.js'
+
+// YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
+
+export const ACTIVE = ['queued', 'starting', 'running', 'reconnecting', 'stopping']
+
+export const sessionLabels = {
+  queued: 'Đang chờ',
+  starting: 'Đang khởi động',
+  running: 'Đang chạy',
+  reconnecting: 'Đang kết nối lại',
+  stopping: 'Đang dừng',
+  stopped: 'Đã dừng',
+  ended: 'Hết live',
+  failed: 'Lỗi',
+  interrupted: 'Bị gián đoạn',
+}
+
+export const confidenceLabels = {
+  readable: 'Đọc rõ',
+  low_confidence: 'Tin cậy thấp',
+  unreadable: 'Không đọc được',
+}
+
+export const listCameras = async () => (await request('/api/v2/stream-sources?limit=200')).items
+
+export const createCamera = (name, url) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: { name, url } })
+
+/** Videos an administrator can replay as a demo camera; null for other users. */
+export async function listDemoVideos() {
+  try {
+    return (await request('/api/v2/demo-videos')).items
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return null
+    throw error
+  }
+}
+
+export const createDemoCamera = (name, path) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'file', path } })
+
+export const updateCamera = (id, changes) =>
+  request(`/api/v2/stream-sources/${id}`, { method: 'PATCH', body: changes })
+
+export const deleteCamera = (id) => request(`/api/v2/stream-sources/${id}`, { method: 'DELETE' })
+
+/** Latest keyframe of a camera as an object URL (caller revokes), or null before any track. */
+export async function cameraSnapshot(id) {
+  try {
+    return URL.createObjectURL(await request(`/api/v2/stream-sources/${id}/snapshot`, { blob: true }))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+/** The ready five-frame recognition pipeline, the only kind a live session accepts. */
+export async function livePipeline() {
+  const { items } = await request('/api/v2/pipelines')
+  const ready = items.find((p) => p.task === 'recognize' && p.media_types.includes('video') && p.ready)
+  if (!ready) throw new ApiError(503, 'Chưa có pipeline nhận diện video sẵn sàng cho camera live.')
+  return ready
+}
+
+export async function startSession(cameraId, maxHeight = 1080) {
+  const pipeline = await livePipeline()
+  return request(`/api/v2/stream-sources/${cameraId}/sessions`, {
+    method: 'POST',
+    body: { pipeline_id: pipeline.id, max_height: maxHeight },
+  })
+}
+
+export const stopSession = (id) => request(`/api/v2/live-sessions/${id}/stop`, { method: 'POST' })
+
+export async function setAlwaysOn(camera, enabled) {
+  const auto = enabled && !camera.auto_settings?.pipeline_id ? { auto_settings: { pipeline_id: (await livePipeline()).id } } : {}
+  return updateCamera(camera.id, { always_on: enabled, ...auto })
+}
+
+export const listWatchlist = async () => (await request('/api/v2/watchlist?limit=200')).items
+
+export const addWatch = (plate, note) =>
+  request('/api/v2/watchlist', { method: 'POST', body: { plate, ...(note ? { note } : {}) } })
+
+export const removeWatch = (id) => request(`/api/v2/watchlist/${id}`, { method: 'DELETE' })
+
+/** Stored live results of a camera, newest first; grouped by vehicle sighting when asked. */
+export async function cameraResults(cameraId, { plate = '', sightings = false, limit = 30 } = {}) {
+  const query = new URLSearchParams({ stream_source_id: cameraId, limit: String(limit) })
+  if (plate) query.set('plate', plate)
+  if (sightings) query.set('group_by', 'sighting')
+  return request(`/api/v2/recognition-results?${query}`)
+}
+
+/** Detection evidence of one result: crops and the keyframe that is still stored. */
+export const resultDetail = (resultId) => request(`/api/v2/recognition-results/${resultId}`)
+
+/** An authenticated evidence file as an object URL; null if it was pruned or is missing. */
+export async function evidenceUrl(path) {
+  try {
+    return URL.createObjectURL(await request(path, { blob: true }))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}

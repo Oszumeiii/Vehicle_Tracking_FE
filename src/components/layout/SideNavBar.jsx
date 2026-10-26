@@ -10,6 +10,8 @@ export function SideNavBar({ activeSection = 'dashboard', onSectionChange, onOpe
 
   const navItems = [
     { id: 'dashboard', label: 'Bàn làm việc', icon: 'dashboard' },
+    { id: 'live', label: 'Camera live', icon: 'videocam' },
+    { id: 'labeling', label: 'Gán nhãn', icon: 'label' },
     { id: 'vehicles', label: 'Danh sách phương tiện', icon: 'directions_car' },
     { id: 'reports', label: 'Lịch sử & Báo cáo', icon: 'description' },
     { id: 'settings', label: 'Cài đặt hệ thống', icon: 'settings' },

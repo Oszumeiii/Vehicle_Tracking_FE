@@ -79,6 +79,14 @@ export function TopNavBar({ activeTab = 'dashboard', onTabChange }) {
 
       {/* Actions & Member Profile */}
       <div className="flex items-center gap-3">
+        <select aria-label="Điều hướng" className="max-w-32 border rounded px-2 py-1 text-sm" value={activeTab} onChange={(event) => onTabChange?.(event.target.value)}>
+          <option value="dashboard">Bàn làm việc</option>
+          <option value="live">Camera live</option>
+          <option value="labeling">Gán nhãn</option>
+          <option value="vehicles">Phương tiện</option>
+          <option value="reports">Báo cáo</option>
+          <option value="settings">Cài đặt</option>
+        </select>
         {/* Member Profile Section */}
         <div
           onClick={logout}

@@ -6,8 +6,12 @@ import { downloadPlateImage } from '../../../services/apiClient'
 /**
  * Persistent Forensic Inspector & Case Preview Pane with Direct Review Capabilities
  */
-export function ReportInspectorPane({ caseData, onClose, onCaseUpdated, onOpenVideoSession }) {
-  if (!caseData) return null
+export function ReportInspectorPane(props) {
+  if (!props.caseData) return null
+  return <InspectorContent key={props.caseData.rawId || props.caseData.id} {...props} />
+}
+
+function InspectorContent({ caseData, onClose, onCaseUpdated, onOpenVideoSession }) {
 
   const [isReviewing, setIsReviewing] = useState(false)
   const [showEditInput, setShowEditInput] = useState(false)

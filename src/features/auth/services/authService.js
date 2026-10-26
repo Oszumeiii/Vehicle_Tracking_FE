@@ -3,8 +3,8 @@
  * Connects to NestJS Backend API v2 at http://localhost:3000/api/v2/auth
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v2'
-const STORAGE_KEY = 'vais_forensic_auth_session'
+import { API_BASE_URL } from '../../../services/config.js'
+import { SESSION_KEY as STORAGE_KEY, readSession, clearSession } from '../../../services/session.js'
 
 export const authService = {
   /**
@@ -84,6 +84,7 @@ export const authService = {
           expiresAt: data.expires_at ? new Date(data.expires_at).getTime() : Date.now() + 8 * 3600 * 1000,
         }
 
+        clearSession()
         if (rememberDevice) {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData))
         } else {
@@ -144,39 +145,16 @@ export const authService = {
   /**
    * Get current session from storage
    */
-  getCurrentSession() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY)
-      if (!saved) return null
-      const session = JSON.parse(saved)
-      if (!session.token || session.token.startsWith('OFFLINE-AUTH-') || Date.now() > session.expiresAt) {
-        this.logout()
-        return null
-      }
-      return session
-    } catch {
-      return null
-    }
-  },
+  getCurrentSession() { return readSession() },
 
-  /**
-   * Terminate investigator session
-   */
   async logout() {
-    try {
-      const session = this.getCurrentSession()
-      if (session?.token) {
-        fetch(`${API_BASE_URL}/auth/logout`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.token}`,
-          },
-        }).catch(() => {})
-      }
-    } finally {
-      localStorage.removeItem(STORAGE_KEY)
-      sessionStorage.removeItem(STORAGE_KEY)
+    const session = readSession()
+    clearSession()
+    if (session?.token) {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.token}` },
+      }).catch(() => {})
     }
   },
 }

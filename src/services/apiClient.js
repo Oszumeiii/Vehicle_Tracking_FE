@@ -2,27 +2,10 @@
  * Centralized API Client for NestJS Backend (v2)
  */
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v2'
-export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v[12]\/?$/, '')
-
-export function getAuthToken() {
-  try {
-    const raw =
-      localStorage.getItem('vais_forensic_auth_session') ||
-      sessionStorage.getItem('vais_forensic_auth_session')
-    if (raw) {
-      const session = JSON.parse(raw)
-      const token = session.token || session.access_token || null
-      if (token && token.startsWith('OFFLINE-AUTH-')) {
-        localStorage.removeItem('vais_forensic_auth_session')
-        sessionStorage.removeItem('vais_forensic_auth_session')
-        return null
-      }
-      return token
-    }
-  } catch {}
-  return null
-}
+import { API_BASE_URL, API_ORIGIN } from './config.js'
+import { getSessionToken, clearSession } from './session.js'
+export { API_BASE_URL, API_ORIGIN }
+export const getAuthToken = getSessionToken
 
 export function getAuthHeader() {
   const token = getAuthToken()
@@ -48,8 +31,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   if (!res.ok) {
     if (res.status === 401) {
-      localStorage.removeItem('vais_forensic_auth_session')
-      sessionStorage.removeItem('vais_forensic_auth_session')
+      clearSession()
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('auth:unauthorized'))
       }

@@ -1,14 +1,17 @@
 import React, { useState } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 
-export function ReviewModal({
-  isOpen,
+export function ReviewModal(props) {
+  if (!props.isOpen || !props.segment) return null
+  return <ReviewForm key={props.segment.rawId || props.segment.id} {...props} />
+}
+
+function ReviewForm({
   onClose,
   segment,
   onSaveReview,
   isSaving = false,
 }) {
-  if (!isOpen || !segment) return null
 
   const [action, setAction] = useState('correct')
   const [correctedText, setCorrectedText] = useState(

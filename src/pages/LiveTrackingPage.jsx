@@ -629,7 +629,7 @@ export function LiveTrackingPage({ onTabChange, initialSession = null, onSession
     try {
       if (cleanPlate) {
         const sightingsRes = await fetch(
-          `${API_BASE_URL}/recognition-results?plate=${cleanPlate}&limit=50`,
+          `${API_BASE_URL}/recognition-results?plate=${cleanPlate}&match=contains&origin=upload&limit=50`,
           { headers: getAuthHeader() }
         )
 

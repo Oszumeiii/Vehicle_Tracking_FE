@@ -28,6 +28,61 @@ npm run build
 ```bash
 npm run preview
 ```
-## 🔑 Tài khoản đăng nhập mặc định (Admin)
-- **Email:** `admin@example.com`
-- **Mật khẩu:** `AdminPassword123!`
+
+## Kết nối backend (Vehicle_Tracking_BE)
+
+FE gọi API v2 của backend NestJS ở thư mục `../Vehicle_Tracking_BE`. Khi chạy `npm run dev`, Vite proxy mọi request `/api` sang `http://127.0.0.1:3000` nên không cần cấu hình CORS. Đổi địa chỉ backend bằng `.env.local`:
+
+```env
+VITE_BACKEND_URL=http://127.0.0.1:3000
+```
+
+Bản build chạy khác origin thì đặt `VITE_API_URL=http://<backend>/api/v2` và thêm origin của FE vào `CORS_ORIGINS` của backend.
+
+Luồng "Trích xuất frame" (`src/api/extractFrames.js`):
+
+1. `POST /api/v2/auth/login`: đăng nhập, token lưu trong `sessionStorage`.
+2. `GET /api/v2/pipelines`: chọn pipeline nhận diện video đang `ready`.
+3. `POST /api/v2/media`: upload video (field `file`, MP4/MOV/AVI).
+4. `POST /api/v2/recognition-jobs`, rồi poll `GET /api/v2/recognition-jobs/{id}` mỗi 2 giây.
+5. `GET /api/v2/recognition-jobs/{id}/results`: lọc track có biển số trùng hoặc lệch 1 ký tự.
+6. `GET /api/v2/recognition-results/{id}` và `GET /api/v2/detections/{id}/artifacts/frame`: tải keyframe kèm token, vẽ khung biển số từ `bbox`.
+
+Tìm lại không cần xử lý lại (tab **Video đã xử lý**). Kết quả mọi job đã xong nằm trong PostgreSQL:
+
+- Một video: `GET /api/v2/recognition-jobs?status=succeeded` + `GET /api/v2/media` để liệt kê, rồi `GET /api/v2/recognition-jobs/{id}/results`; khớp chính xác hoặc lệch 1 ký tự.
+- Tất cả video: `GET /api/v2/recognition-results?plate=...`, khớp chính xác trên lượt xử lý mới nhất của mỗi video.
+- Chọn lại một file đã xử lý (trùng tên và dung lượng) ở tab **Video mới** sẽ hiện gợi ý dùng kết quả đã lưu.
+
+Tài khoản do quản trị viên tạo ở backend (`npm run admin:create`, `POST /api/v2/users`).
+
+## Camera live (YouTube Live)
+
+Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cần backend có migration `0004`–`0006` và worker đang chạy):
+
+- Thêm camera bằng tên và URL YouTube Live; danh sách camera hiện trạng thái phiên và chế độ 24/7.
+- **Camera demo** (chỉ admin): chọn một video trong `data/demo-videos/` của backend ở ô nguồn camera. Video được phát lại theo vòng lặp như một luồng thật, nên demo không cần mạng. Vì không có trình phát YouTube, khung hình mới nhất có biển số được hiện và làm mới mỗi 3 giây. Kịch bản demo nằm trong `docs/DEMO.md` của backend.
+- Trình phát YouTube nhúng (`embed_url`) đặt cạnh số liệu real-time: track, frame đọc/bỏ, độ trễ xử lý, độ trễ nguồn, track đang mở.
+- **Bật phiên / Dừng phiên**, công tắc **Chạy 24/7** (worker tự bật lại phiên; dừng thủ công sẽ tắt 24/7).
+- **Biển số real-time:** mỗi track vừa đọc hiện ngay qua SSE, kèm crop, giờ chụp và mức tin cậy; bấm vào để xem các keyframe còn lưu với khung biển số. Biển nhập ở ô **Tìm biển số** (khớp hoặc lệch 1 ký tự) và biển có cảnh báo được tô nổi.
+- **Lịch sử:** kết quả đã lưu của camera, gộp theo lượt xuất hiện (`group_by=sighting`), lọc theo biển đang tìm.
+- **Vùng loại trừ:** kéo chuột trên khung hình mới nhất của camera để khoanh biển tên đường hoặc bảng cố định; áp dụng từ phiên kế tiếp.
+- **Watchlist:** thêm hoặc bỏ biển theo dõi; khi camera đọc được biển đó sẽ hiện cảnh báo (có tùy chọn âm báo).
+
+Stream sự kiện được đọc bằng `fetch` (vì `EventSource` không gửi được header Bearer) và tự nối lại bằng `Last-Event-ID`. Vite dev proxy chuyển SSE bình thường; khi triển khai sau reverse proxy cần tắt buffer cho `/api/v2/live-events/stream`.
+
+## Gán nhãn độc lập
+
+Tab **Gán nhãn** dùng để hiệu chỉnh ngưỡng tin cậy của camera live (cần backend có migration `0008_evaluation`):
+
+- **Admin** tạo bộ mẫu từ một camera, chọn số mẫu mỗi khoảng confidence; backend lấy mẫu phân tầng.
+- **Người gán nhãn** xem 5 crop và một keyframe của từng track, gõ biển đọc được (Enter để lưu), hoặc chọn *Không đọc được*, *Bỏ qua*, *Quay lại*. Biển máy đọc, confidence và review đều được ẩn để nhãn thật sự độc lập.
+- **Báo cáo ngưỡng** (admin): precision và coverage theo từng ngưỡng (biểu đồ và bảng), ngưỡng đề xuất theo precision mục tiêu, độ đồng thuận giữa người gán và độ chính xác theo khoảng confidence. Chỉ mẫu được mọi người gán đồng ý mới được tính.
+
+## FinalV1 integration
+
+The FinalV1 interface includes the existing Camera live and labeling workspaces. Desktop navigation and the mobile navigation selector expose both workspaces. All API clients, live events and media previews use the same authenticated session. Remembered sessions use local storage; other sessions use session storage. Expired sessions are cleared consistently.
+
+`VITE_API_URL` defaults to `/api/v2`. During development, `VITE_BACKEND_URL` configures the Vite proxy (default `http://127.0.0.1:3000`). For a separate production API origin, set `VITE_API_URL` to the full API v2 URL and configure backend CORS.
+
+Run `npm test` for session/authentication regression tests, `npm run lint` for static checks, and `npm run build` for the production bundle. Live inference requires the backend worker and its model/source dependencies.

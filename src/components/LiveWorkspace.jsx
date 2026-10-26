@@ -1,0 +1,397 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { editDistance, normalizePlate } from '../api/extractFrames.js'
+import {
+  ACTIVE,
+  addWatch,
+  cameraResults,
+  cameraSnapshot,
+  createCamera,
+  createDemoCamera,
+  deleteCamera,
+  listCameras,
+  listDemoVideos,
+  listWatchlist,
+  removeWatch,
+  sessionLabels,
+  setAlwaysOn,
+  startSession,
+  stopSession,
+} from '../api/live.js'
+import { followLiveEvents } from '../api/liveEvents.js'
+import Icon from './Icon.jsx'
+import LiveFeed from './LiveFeed.jsx'
+import ZoneEditor from './ZoneEditor.jsx'
+
+const FEED_SIZE = 60
+
+const fromEvent = (payload) => ({
+  resultId: payload.result_id,
+  text: payload.text,
+  status: payload.confidence_status,
+  capturedFrom: payload.captured_from,
+  cropId: payload.detection_ids?.[2] ?? null,
+  duplicate: Boolean(payload.duplicate_of_job_id),
+  alerted: false,
+})
+
+const fromResult = (row) => ({
+  resultId: row.id,
+  text: row.effective_text || row.machine_text,
+  status: row.confidence_status,
+  capturedFrom: row.captured_from,
+  cropId: null,
+  duplicate: Boolean(row.duplicate_of_job_id),
+  alerted: false,
+  count: row.sighting_count,
+  lastSeen: row.last_seen,
+})
+
+function beep() {
+  try {
+    const audio = new AudioContext()
+    const tone = audio.createOscillator()
+    tone.frequency.value = 880
+    tone.connect(audio.destination)
+    tone.start()
+    tone.stop(audio.currentTime + 0.25)
+  } catch {
+    // Audio may be blocked until the user interacts with the page.
+  }
+}
+
+/** Demo cameras have no player: show the latest frame with a plate, refreshed while running. */
+function SnapshotPlayer({ camera, running }) {
+  const [src, setSrc] = useState(null)
+  useEffect(() => {
+    let alive = true
+    let current = null
+    const load = () =>
+      cameraSnapshot(camera.id)
+        .then((next) => {
+          if (!alive) return next && URL.revokeObjectURL(next)
+          if (current) URL.revokeObjectURL(current)
+          current = next
+          setSrc(next)
+        })
+        .catch(() => {})
+    load()
+    const timer = running ? setInterval(load, 3000) : null
+    return () => {
+      alive = false
+      clearInterval(timer)
+      if (current) URL.revokeObjectURL(current)
+    }
+  }, [camera.id, running])
+  return src ? (
+    <img alt={`Khung hình mới nhất của ${camera.name}`} className="live-player" src={src} />
+  ) : (
+    <div className="live-player placeholder">Video demo: {camera.url}. Khung hình sẽ hiện khi có biển số đầu tiên.</div>
+  )
+}
+
+function CameraForm({ onCreated }) {
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const [demo, setDemo] = useState('')
+  const [demoVideos, setDemoVideos] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    listDemoVideos().then(setDemoVideos).catch(() => setDemoVideos(null))
+  }, [])
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    try {
+      onCreated(await (demo ? createDemoCamera(name.trim(), demo) : createCamera(name.trim(), url.trim())))
+      setName('')
+      setUrl('')
+      setDemo('')
+    } catch (createError) {
+      setError(createError.message)
+    }
+  }
+  return (
+    <form className="live-camera-form" onSubmit={submit}>
+      <input aria-label="Tên camera" onChange={(event) => setName(event.target.value)} placeholder="Tên camera" required value={name} />
+      {demoVideos?.length > 0 && (
+        <select aria-label="Nguồn camera" onChange={(event) => setDemo(event.target.value)} value={demo}>
+          <option value="">YouTube Live</option>
+          {demoVideos.map((video) => <option key={video.path} value={video.path}>Video demo: {video.path}</option>)}
+        </select>
+      )}
+      {!demo && <input aria-label="URL YouTube Live" onChange={(event) => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" required type="url" value={url} />}
+      <button className="live-button primary" type="submit"><Icon name="video" size={14} />Thêm camera</button>
+      {error && <span className="live-error">{error}</span>}
+    </form>
+  )
+}
+
+function Stats({ session }) {
+  const stats = session?.stats || {}
+  const seconds = (value) => (value == null ? '—' : `${Math.max(0, value).toFixed(2)}s`)
+  const items = [
+    ['Track', session?.tracks_count ?? 0],
+    ['Frame đọc', stats.frames_read ?? '—'],
+    ['Frame bỏ', stats.frames_dropped ?? '—'],
+    ['Trễ xử lý', seconds(stats.lag_seconds)],
+    ['Trễ nguồn', seconds(stats.source_lag_seconds)],
+    ['Track đang mở', stats.active_tracks ?? '—'],
+  ]
+  return (
+    <div className="live-stats">
+      {items.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+      {stats.sampling_scale < 1 && (
+        <span className="live-shared" title="Nhiều camera dùng chung GPU nên detector lấy mẫu ít frame hơn">
+          <small>Chia GPU</small><strong>×{stats.sampling_scale}</strong>
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Watchlist() {
+  const [items, setItems] = useState([])
+  const [plate, setPlate] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const refresh = useCallback(() => listWatchlist().then(setItems).catch((e) => setError(e.message)), [])
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+  const add = async (event) => {
+    event.preventDefault()
+    setError('')
+    try {
+      await addWatch(plate, note)
+      setPlate('')
+      setNote('')
+      refresh()
+    } catch (addError) {
+      setError(addError.message)
+    }
+  }
+  return (
+    <div className="live-watchlist">
+      <p className="live-muted">Biển trong danh sách xuất hiện trên camera của bạn (khớp hoặc lệch 1 ký tự) sẽ hiện cảnh báo ngay.</p>
+      <form className="live-watch-form" onSubmit={add}>
+        <input aria-label="Biển số theo dõi" maxLength={16} onChange={(event) => setPlate(event.target.value.toUpperCase())} placeholder="ABC1D23" required value={plate} />
+        <input aria-label="Ghi chú" maxLength={500} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú (tùy chọn)" value={note} />
+        <button className="live-button primary" type="submit"><Icon name="bell" size={14} />Theo dõi</button>
+      </form>
+      {error && <span className="live-error">{error}</span>}
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <span className="result-card-plate">{item.plate}</span>
+            <span className="live-muted">{item.note}</span>
+            <button className="live-link" onClick={() => removeWatch(item.id).then(refresh)} type="button">Bỏ theo dõi</button>
+          </li>
+        ))}
+        {!items.length && <li className="live-muted">Chưa theo dõi biển nào.</li>}
+      </ul>
+    </div>
+  )
+}
+
+function History({ camera, plate, isHighlighted }) {
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    cameraResults(camera.id, { plate, sightings: true, limit: 60 })
+      .then((page) => setRows(page.items.map(fromResult)))
+      .catch((loadError) => setError(loadError.message))
+  }, [camera.id, plate])
+  if (error) return <span className="live-error">{error}</span>
+  if (!rows) return <p className="live-muted">Đang tải…</p>
+  return (
+    <>
+      <p className="live-muted">{plate ? `Các lượt xuất hiện của biển ${plate}` : 'Các lượt xe đã ghi nhận'}: mỗi dòng gộp các track cùng biển trong vài phút.</p>
+      <LiveFeed emptyText="Chưa có kết quả nào." isHighlighted={isHighlighted} tracks={rows} />
+    </>
+  )
+}
+
+/** YouTube Live cameras: player, session control, plates in real time, zones, watchlist. */
+function LiveWorkspace({ licensePlate }) {
+  const [cameras, setCameras] = useState([])
+  const [selectedId, setSelectedId] = useState(null)
+  const [session, setSession] = useState(null)
+  const [tracks, setTracks] = useState([])
+  const [tab, setTab] = useState('feed')
+  const [stream, setStream] = useState('')
+  const [alerts, setAlerts] = useState([])
+  const [sound, setSound] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const soundRef = useRef(sound)
+  useEffect(() => {
+    soundRef.current = sound
+  }, [sound])
+
+  const camera = cameras.find((c) => c.id === selectedId) || null
+  const target = normalizePlate(licensePlate)
+  const isHighlighted = useCallback(
+    (track) => track.alerted || Boolean(target && track.text && editDistance(normalizePlate(track.text), target) <= 1),
+    [target],
+  )
+
+  const selectedRef = useRef(selectedId)
+  useEffect(() => {
+    selectedRef.current = selectedId
+  }, [selectedId])
+  // Switching camera clears what belonged to the previous one before its stream opens.
+  const selectCamera = useCallback((next) => {
+    setSelectedId(next?.id ?? null)
+    setTracks([])
+    setSession(next?.active_session || null)
+  }, [])
+
+  const refreshCameras = useCallback(async () => {
+    const list = await listCameras()
+    setCameras(list)
+    const current = list.find((c) => c.id === selectedRef.current)
+    if (!current) selectCamera(list[0])
+    return list
+  }, [selectCamera])
+
+  useEffect(() => {
+    listCameras()
+      .then((list) => {
+        setCameras(list)
+        selectCamera(list[0])
+      })
+      .catch((loadError) => setError(loadError.message))
+  }, [selectCamera])
+
+  const replaceCamera = (updated) => setCameras((list) => list.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)))
+
+  // Recent stored plates first, then follow the camera's event stream.
+  useEffect(() => {
+    if (!selectedId) return undefined
+    cameraResults(selectedId, { limit: 20 })
+      .then((page) => setTracks((current) => (current.length ? current : page.items.map(fromResult))))
+      .catch(() => {})
+    const close = followLiveEvents(
+      { stream_source_id: selectedId },
+      {
+        onState: setStream,
+        onEvent: ({ type, data }) => {
+          if (type === 'session') {
+            setSession(data)
+            setCameras((list) =>
+              list.map((c) => (c.id === data.stream_source_id ? { ...c, active_session: ACTIVE.includes(data.status) ? data : null } : c)),
+            )
+          }
+          else if (type === 'track')
+            setTracks((list) => [fromEvent(data.payload), ...list.filter((t) => t.resultId !== data.payload.result_id)].slice(0, FEED_SIZE))
+          else if (type === 'alert') {
+            const alert = { id: `${data.payload.result_id}-${data.payload.watchlist_id}`, ...data.payload }
+            setTracks((list) => list.map((t) => (t.resultId === alert.result_id ? { ...t, alerted: true } : t)))
+            setAlerts((list) => [alert, ...list].slice(0, 4))
+            setTimeout(() => setAlerts((list) => list.filter((a) => a.id !== alert.id)), 12000)
+            if (soundRef.current) beep()
+          }
+        },
+      },
+    )
+    return close
+  }, [selectedId])
+
+  const act = async (action) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (actionError) {
+      setError(actionError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const active = session && ACTIVE.includes(session.status)
+
+  return (
+    <div className="live-workspace">
+      <aside className="live-cameras">
+        <h2>Camera</h2>
+        {cameras.map((c) => (
+          <button className={c.id === selectedId ? 'active' : ''} key={c.id} onClick={() => selectCamera(c)} type="button">
+            <span>{c.name}</span>
+            <small>
+              {c.active_session ? sessionLabels[c.active_session.status] : 'Không chạy'}
+              {c.always_on && ' · 24/7'}
+            </small>
+          </button>
+        ))}
+        {!cameras.length && <p className="live-muted">Chưa có camera. Thêm một URL YouTube Live bên dưới.</p>}
+        <CameraForm onCreated={(created) => { setCameras((list) => [created, ...list]); selectCamera(created) }} />
+      </aside>
+
+      {camera ? (
+        <section className="live-main">
+          <div className="live-heading">
+            <div>
+              <h2>{camera.name}</h2>
+              <span className={`live-status ${session?.status || 'idle'}`}><i />{session ? sessionLabels[session.status] : 'Chưa chạy'}</span>
+              {session?.error_code && <span className="live-error">{session.error_code}</span>}
+              {session?.status === 'queued' && <span className="live-muted">Đang chờ GPU: một job upload đang chạy, hoặc đã đủ số camera chạy cùng lúc.</span>}
+              <span className="live-muted">SSE: {stream || '—'}</span>
+            </div>
+            <div className="live-actions">
+              {active ? (
+                <button className="live-button" disabled={busy || session.status === 'stopping'} onClick={() => act(async () => { setSession(await stopSession(session.id)); await refreshCameras() })} type="button">Dừng phiên</button>
+              ) : (
+                <button className="live-button primary" disabled={busy} onClick={() => act(async () => setSession(await startSession(camera.id)))} type="button"><Icon name="play" size={13} />Bật phiên</button>
+              )}
+              <label className="live-toggle">
+                <input checked={camera.always_on} disabled={busy} onChange={(event) => act(async () => replaceCamera(await setAlwaysOn(camera, event.target.checked)))} type="checkbox" />
+                Chạy 24/7
+              </label>
+              <label className="live-toggle">
+                <input checked={sound} onChange={(event) => setSound(event.target.checked)} type="checkbox" />
+                Âm báo
+              </label>
+              <button className="live-link" disabled={busy || active} onClick={() => act(async () => { await deleteCamera(camera.id); selectCamera(null); await refreshCameras() })} title="Chỉ xóa được camera không còn phiên" type="button">Xóa camera</button>
+            </div>
+          </div>
+          {error && <div className="api-error" role="alert"><strong>Không thực hiện được</strong><span>{error}</span></div>}
+
+          <div className="live-stage">
+            {camera.embed_url ? (
+              <iframe allow="autoplay; encrypted-media" className="live-player" src={`${camera.embed_url}?autoplay=1&mute=1`} title={`Trình phát ${camera.name}`} />
+            ) : camera.source_type === 'file' ? (
+              <SnapshotPlayer camera={camera} running={Boolean(active)} />
+            ) : (
+              <div className="live-player placeholder">Không nhúng được link kênh; mở trực tiếp trên YouTube.</div>
+            )}
+            <Stats session={session} />
+          </div>
+          {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p> : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
+
+          <div className="source-tabs live-tabs" role="tablist">
+            {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
+              <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
+            ))}
+          </div>
+          {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} tracks={tracks} />}
+          {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} plate={target} />}
+          {tab === 'zones' && <ZoneEditor camera={camera} key={camera.id} onSaved={replaceCamera} />}
+          {tab === 'watchlist' && <Watchlist />}
+        </section>
+      ) : (
+        <section className="live-main"><p className="live-empty">Chọn hoặc thêm một camera.</p></section>
+      )}
+
+      <div className="live-alerts" aria-live="assertive">
+        {alerts.map((alert) => (
+          <div className="live-alert" key={alert.id}>
+            <Icon name="bell" size={16} />
+            <span>Phát hiện <b>{alert.plate}</b>{alert.distance ? ` (gần khớp ${alert.watch_plate})` : ''} · {new Date(alert.captured_from).toLocaleTimeString('vi-VN')}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export default LiveWorkspace

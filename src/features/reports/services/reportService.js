@@ -1,22 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v2'
-const API_ORIGIN = API_BASE_URL.replace(/\/api\/v[12]\/?$/, '')
-
-function getAuthToken() {
-  try {
-    const raw = localStorage.getItem('vais_forensic_auth_session') || sessionStorage.getItem('vais_forensic_auth_session')
-    if (raw) {
-      const session = JSON.parse(raw)
-      const token = session.token || session.access_token
-      if (token && !token.startsWith('OFFLINE-AUTH-')) return token
-    }
-  } catch {}
-  return null
-}
-
-function getAuthHeader() {
-  const token = getAuthToken()
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
+import { API_BASE_URL, API_ORIGIN } from '../../../services/config.js'
+import { getAuthToken, getAuthHeader } from '../../../services/apiClient.js'
 
 export const reportService = {
   /**
@@ -30,6 +13,7 @@ export const reportService = {
       const params = new URLSearchParams()
       if (cleanPlate) {
         params.append('plate', cleanPlate)
+        params.append('match', 'contains')
       }
       if (status && status !== 'all') {
         if (status === 'verified') params.append('review_status', 'confirmed')

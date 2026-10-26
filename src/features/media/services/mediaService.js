@@ -1,4 +1,4 @@
-import { apiRequest, API_BASE_URL, API_ORIGIN } from '../../../services/apiClient'
+import { apiRequest, API_BASE_URL, getAuthToken } from '../../../services/apiClient'
 
 export const mediaService = {
   /**
@@ -33,7 +33,7 @@ export const mediaService = {
    * Get direct media stream URL
    */
   getMediaContentUrl(mediaId) {
-    const token = localStorage.getItem('token') || ''
+    const token = getAuthToken() || ''
     return `${API_BASE_URL}/media/${mediaId}/content${token ? `?token=${token}` : ''}`
   },
 
@@ -41,7 +41,7 @@ export const mediaService = {
    * Download original media file
    */
   downloadMedia(mediaId, originalName = 'media_file') {
-    const token = localStorage.getItem('token') || ''
+    const token = getAuthToken() || ''
     const url = `${API_BASE_URL}/media/${mediaId}/content${token ? `?token=${token}` : ''}`
     const a = document.createElement('a')
     a.href = url

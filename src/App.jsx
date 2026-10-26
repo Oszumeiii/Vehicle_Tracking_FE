@@ -6,6 +6,8 @@ import { LiveTrackingPage } from './pages/LiveTrackingPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { VehiclesPage } from './pages/VehiclesPage'
+import { LiveToolsPage } from './pages/LiveToolsPage'
+import './App.css'
 
 /**
  * Root Navigation & View Controller
@@ -46,6 +48,9 @@ function MainContent() {
       {currentTab === 'vehicles' && <VehiclesPage onTabChange={handleSwitchTab} />}
       {currentTab === 'reports' && <ReportsPage onTabChange={handleSwitchTab} />}
       {currentTab === 'settings' && <SettingsPage onTabChange={handleSwitchTab} />}
+      {(currentTab === 'live' || currentTab === 'labeling') && (
+        <LiveToolsPage key={currentTab} mode={currentTab} onTabChange={handleSwitchTab} />
+      )}
     </div>
   )
 }

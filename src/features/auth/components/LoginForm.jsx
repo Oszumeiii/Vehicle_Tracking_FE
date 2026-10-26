@@ -10,8 +10,8 @@ import { authService } from '../services/authService'
 export function LoginForm({ onSuccess }) {
   const { login } = useAuth()
 
-  const [identifier, setIdentifier] = useState('admin@example.com')
-  const [password, setPassword] = useState('AdminPassword123!')
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
   const [rememberDevice, setRememberDevice] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
 
@@ -37,13 +37,9 @@ export function LoginForm({ onSuccess }) {
 
       setStatus('success')
       if (onSuccess) {
-        setTimeout(() => {
-          onSuccess(session)
-        }, 1000)
+        onSuccess(session)
       } else {
-        setTimeout(() => {
-          setStatus('idle')
-        }, 2000)
+        setStatus('idle')
       }
     } catch (err) {
       setStatus('error')

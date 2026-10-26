@@ -1,7 +1,9 @@
+import { authService } from '../features/auth/services/authService.js'
+import { API_ORIGIN } from '../services/config.js'
+import { getSessionToken, clearSession } from '../services/session.js'
 // Client for Vehicle_Tracking_BE (/api/v2). In dev, Vite proxies /api to the backend;
 // VITE_API_BASE_URL points elsewhere (the backend must then allow this origin in CORS_ORIGINS).
-const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
-const TOKEN_KEY = 'vehicle-tracking.token'
+const baseUrl = API_ORIGIN
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -10,22 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken() {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY)
-  } catch {
-    return null
-  }
-}
-
-function setToken(token) {
-  try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token)
-    else sessionStorage.removeItem(TOKEN_KEY)
-  } catch {
-    // Storage can be unavailable (private mode); the session then lasts for this page only.
-  }
-}
+export const getToken = getSessionToken
 
 function errorMessage(status, payload) {
   const detail = payload?.detail
@@ -59,7 +46,8 @@ export async function request(path, { method = 'GET', body, blob = false } = {})
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     if (response.status === 401 && path !== '/api/v2/auth/login') {
-      setToken(null)
+      clearSession()
+      window.dispatchEvent(new Event('auth:unauthorized'))
       onUnauthorized()
     }
     throw new ApiError(response.status, errorMessage(response.status, payload))
@@ -69,8 +57,7 @@ export async function request(path, { method = 'GET', body, blob = false } = {})
 }
 
 export async function login(email, password) {
-  const session = await request('/api/v2/auth/login', { method: 'POST', body: { email, password } })
-  setToken(session.access_token)
+  await authService.login({ identifier: email, password, rememberDevice: false })
   return request('/api/v2/auth/me')
 }
 
@@ -78,10 +65,4 @@ export async function currentUser() {
   return getToken() ? request('/api/v2/auth/me') : null
 }
 
-export async function logout() {
-  try {
-    await request('/api/v2/auth/logout', { method: 'POST' })
-  } finally {
-    setToken(null)
-  }
-}
+export async function logout() { await authService.logout() }

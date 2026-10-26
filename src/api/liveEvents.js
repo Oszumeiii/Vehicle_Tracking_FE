@@ -1,6 +1,7 @@
+import { API_ORIGIN } from '../services/config.js'
 import { getToken } from './client.js'
 
-const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const baseUrl = API_ORIGIN
 
 /**
  * Follow GET /api/v2/live-events/stream. EventSource cannot send the Bearer header,

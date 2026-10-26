@@ -1,151 +1,106 @@
-import { useCallback, useEffect, useState } from 'react'
-import { currentUser, login, logout, setUnauthorizedHandler } from './api/client.js'
-import { ALL_VIDEOS, extractFrames, listProcessedVideos, searchAllVideos, searchJob } from './api/extractFrames.js'
-import DashboardContent from './components/DashboardContent.jsx'
-import Sidebar from './components/Sidebar.jsx'
+import React, { useState } from 'react'
+import { AuthProvider } from './features/auth/context/AuthProvider'
+import { useAuth } from './features/auth/hooks/useAuth'
+import { LoginPage } from './pages/LoginPage'
+import { LiveTrackingPage } from './pages/LiveTrackingPage'
+import { ReportsPage } from './pages/ReportsPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { VehiclesPage } from './pages/VehiclesPage'
+import { LiveToolsPage } from './pages/LiveToolsPage'
 import './App.css'
 
-function App() {
-  const [user, setUser] = useState(null)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [licensePlate, setLicensePlate] = useState('')
-  // 'upload': send a new video; 'processed': search results already stored in the database.
-  const [mode, setMode] = useState('upload')
-  const [videoFile, setVideoFile] = useState(null)
-  const [videos, setVideos] = useState([])
-  const [selectedSource, setSelectedSource] = useState(ALL_VIDEOS)
-  const [frames, setFrames] = useState([])
-  const [summary, setSummary] = useState(null)
-  const [requestState, setRequestState] = useState('idle')
-  const [stage, setStage] = useState('')
-  const [error, setError] = useState('')
+/**
+ * Root Navigation & View Controller
+ */
+function MainContent() {
+  const { isAuthenticated } = useAuth()
+  const [currentTab, setCurrentTab] = useState('dashboard')
+  const [videoSession, setVideoSession] = useState(null)
 
-  const refreshVideos = useCallback(async () => {
-    try {
-      setVideos(await listProcessedVideos())
-    } catch {
-      setVideos([])
-    }
-  }, [])
+  const handleLoginSuccess = () => {
+    setCurrentTab('dashboard')
+  }
 
-  useEffect(() => {
-    setUnauthorizedHandler(() => setUser(null))
-    currentUser()
-      .then((restored) => {
-        setUser(restored)
-        if (restored) refreshVideos()
+  const handleSwitchTab = (tab, sessionData = null) => {
+    if (sessionData) {
+      setVideoSession({
+        ...sessionData,
+        _sessionId: Date.now(),
       })
-      .catch(() => setUser(null))
-      .finally(() => setAuthChecked(true))
-  }, [refreshVideos])
-
-  // Frames are object URLs created from authenticated downloads.
-  useEffect(() => () => frames.forEach((frame) => URL.revokeObjectURL(frame.src)), [frames])
-
-  const resetResults = () => {
-    setFrames([])
-    setSummary(null)
-    setError('')
-    setStage('')
-    setRequestState('idle')
-  }
-
-  const handleVideoChange = (file) => {
-    setVideoFile(file)
-    resetResults()
-  }
-
-  const handleModeChange = (next) => {
-    setMode(next)
-    resetResults()
-    if (next === 'processed') refreshVideos()
-  }
-
-  // Same name and size as an already processed upload: offer its stored results instead.
-  const reusable = videoFile
-    ? videos.find((v) => v.name === videoFile.name && v.sizeBytes === videoFile.size)
-    : null
-
-  const useStoredResults = (video) => {
-    setMode('processed')
-    setSelectedSource(video.jobId)
-    resetResults()
-  }
-
-  const handleExtract = async (event) => {
-    event.preventDefault()
-    if (!user || !licensePlate.trim()) return
-    if (mode === 'upload' && !videoFile) return
-
-    resetResults()
-    setRequestState('loading')
-
-    try {
-      let result
-      if (mode === 'upload') {
-        result = await extractFrames(videoFile, licensePlate.trim(), setStage)
-        refreshVideos()
-      } else {
-        setStage('matching')
-        result =
-          selectedSource === ALL_VIDEOS
-            ? await searchAllVideos(licensePlate.trim(), videos)
-            : await searchJob(selectedSource, licensePlate.trim())
-      }
-      setFrames(result.frames)
-      setSummary(result)
-      setRequestState('success')
-    } catch (requestError) {
-      setError(requestError.message || 'Không thể trích xuất frame. Vui lòng thử lại.')
-      setRequestState('error')
     }
+    setCurrentTab(tab)
   }
 
-  const handleLogin = async (email, password) => {
-    setUser(await login(email, password))
-    refreshVideos()
-  }
-
-  const handleLogout = async () => {
-    await logout().catch(() => {})
-    setUser(null)
-    setVideos([])
+  // If user is not authenticated, strictly show Login Page
+  if (!isAuthenticated) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />
   }
 
   return (
-    <div className="app-shell">
-      <Sidebar
-        authChecked={authChecked}
-        licensePlate={licensePlate}
-        onLicensePlateChange={setLicensePlate}
-        onLogin={handleLogin}
-        onLogout={handleLogout}
-        user={user}
-      />
-      <main className="main-content" id="workspace">
-        <DashboardContent
-          error={error}
-          frames={frames}
-          isAdmin={user?.role === 'admin'}
-          isLoading={requestState === 'loading'}
-          licensePlate={licensePlate}
-          loggedIn={Boolean(user)}
-          mode={mode}
-          onExtract={handleExtract}
-          onModeChange={handleModeChange}
-          onSourceChange={setSelectedSource}
-          onUseStored={useStoredResults}
-          onVideoChange={handleVideoChange}
-          requestState={requestState}
-          reusable={reusable}
-          selectedSource={selectedSource}
-          stage={stage}
-          summary={summary}
-          videoFile={videoFile}
-          videos={videos}
+    <div className="relative min-h-screen">
+      {currentTab === 'dashboard' && (
+        <LiveTrackingPage
+          onTabChange={handleSwitchTab}
+          initialSession={videoSession}
+          onSessionConsumed={() => setVideoSession(null)}
         />
-      </main>
+      )}
+      {currentTab === 'vehicles' && <VehiclesPage onTabChange={handleSwitchTab} />}
+      {currentTab === 'reports' && <ReportsPage onTabChange={handleSwitchTab} />}
+      {currentTab === 'settings' && <SettingsPage onTabChange={handleSwitchTab} />}
+      {(currentTab === 'live' || currentTab === 'labeling') && (
+        <LiveToolsPage key={currentTab} mode={currentTab} onTabChange={handleSwitchTab} />
+      )}
     </div>
+  )
+}
+
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false, error: null }
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error }
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error('Unhandled React Error:', error, errorInfo)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center font-mono">
+          <div className="bg-slate-800 border border-slate-700 p-6 rounded-2xl max-w-lg shadow-2xl">
+            <h2 className="text-lg font-bold text-red-400 mb-2">Đã xảy ra lỗi giao diện</h2>
+            <p className="text-xs text-slate-300 mb-4">{this.state.error?.message || 'Lỗi không xác định.'}</p>
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false, error: null })
+                window.location.reload()
+              }}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow cursor-pointer"
+            >
+              Tải lại trang
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <MainContent />
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }
 

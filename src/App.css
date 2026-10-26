@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+.live-tools {
+  --ink: #1d2924; --muted: #77827b; --line: #e5e9e5; --paper: #f7f8f5; --green: #235d48; --lime: #c9e56c;
+  color: var(--ink); font: 14px Inter, sans-serif;
 
 .app-shell {
   --ink: #1d2924;
@@ -561,4 +563,6 @@ img.live-player { object-fit: contain; }
   .label-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .label-form input { width: 100%; }
   .source-tabs { grid-template-columns: repeat(2, 1fr); }
+}
+
 }

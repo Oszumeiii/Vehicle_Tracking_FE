@@ -37,7 +37,7 @@ FE gọi API v2 của backend NestJS ở thư mục `../Vehicle_Tracking_BE`. Kh
 VITE_BACKEND_URL=http://127.0.0.1:3000
 ```
 
-Bản build chạy khác origin thì đặt `VITE_API_BASE_URL=http://<backend>` và thêm origin của FE vào `CORS_ORIGINS` của backend.
+Bản build chạy khác origin thì đặt `VITE_API_URL=http://<backend>/api/v2` và thêm origin của FE vào `CORS_ORIGINS` của backend.
 
 Luồng "Trích xuất frame" (`src/api/extractFrames.js`):
 
@@ -78,3 +78,11 @@ Tab **Gán nhãn** dùng để hiệu chỉnh ngưỡng tin cậy của camera l
 - **Admin** tạo bộ mẫu từ một camera, chọn số mẫu mỗi khoảng confidence; backend lấy mẫu phân tầng.
 - **Người gán nhãn** xem 5 crop và một keyframe của từng track, gõ biển đọc được (Enter để lưu), hoặc chọn *Không đọc được*, *Bỏ qua*, *Quay lại*. Biển máy đọc, confidence và review đều được ẩn để nhãn thật sự độc lập.
 - **Báo cáo ngưỡng** (admin): precision và coverage theo từng ngưỡng (biểu đồ và bảng), ngưỡng đề xuất theo precision mục tiêu, độ đồng thuận giữa người gán và độ chính xác theo khoảng confidence. Chỉ mẫu được mọi người gán đồng ý mới được tính.
+
+## FinalV1 integration
+
+The FinalV1 interface includes the existing Camera live and labeling workspaces. Desktop navigation and the mobile navigation selector expose both workspaces. All API clients, live events and media previews use the same authenticated session. Remembered sessions use local storage; other sessions use session storage. Expired sessions are cleared consistently.
+
+`VITE_API_URL` defaults to `/api/v2`. During development, `VITE_BACKEND_URL` configures the Vite proxy (default `http://127.0.0.1:3000`). For a separate production API origin, set `VITE_API_URL` to the full API v2 URL and configure backend CORS.
+
+Run `npm test` for session/authentication regression tests, `npm run lint` for static checks, and `npm run build` for the production bundle. Live inference requires the backend worker and its model/source dependencies.

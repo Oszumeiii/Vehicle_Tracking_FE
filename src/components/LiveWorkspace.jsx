@@ -1,22 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { editDistance, normalizePlate } from '../api/extractFrames.js'
-import {
-  ACTIVE,
-  addWatch,
-  cameraResults,
-  cameraSnapshot,
-  createCamera,
-  createDemoCamera,
-  deleteCamera,
-  listCameras,
-  listDemoVideos,
-  listWatchlist,
-  removeWatch,
-  sessionLabels,
-  setAlwaysOn,
-  startSession,
-  stopSession,
-} from '../api/live.js'
+import { ACTIVE, addWatch, cameraResults, cameraSnapshot, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import Icon from './Icon.jsx'
 import LiveFeed from './LiveFeed.jsx'
@@ -85,13 +69,18 @@ function SnapshotPlayer({ camera, running }) {
   return src ? (
     <img alt={`Khung hình mới nhất của ${camera.name}`} className="live-player" src={src} />
   ) : (
-    <div className="live-player placeholder">Video demo: {camera.url}. Khung hình sẽ hiện khi có biển số đầu tiên.</div>
+    <div className="live-player placeholder">
+      {camera.source_type === 'rtsp' ? 'Camera IP' : `Video demo: ${camera.url}`}. Khung hình sẽ hiện khi có biển số đầu tiên.
+    </div>
   )
 }
+
+const RTSP = '__rtsp'
 
 function CameraForm({ onCreated }) {
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  // '' YouTube Live, RTSP an IP camera, otherwise the demo video path.
   const [demo, setDemo] = useState('')
   const [demoVideos, setDemoVideos] = useState(null)
   const [error, setError] = useState('')
@@ -102,7 +91,9 @@ function CameraForm({ onCreated }) {
     event.preventDefault()
     setError('')
     try {
-      onCreated(await (demo ? createDemoCamera(name.trim(), demo) : createCamera(name.trim(), url.trim())))
+      const create = demo === RTSP ? () => createRtspCamera(name.trim(), url.trim())
+        : demo ? () => createDemoCamera(name.trim(), demo) : () => createCamera(name.trim(), url.trim())
+      onCreated(await create())
       setName('')
       setUrl('')
       setDemo('')
@@ -113,13 +104,16 @@ function CameraForm({ onCreated }) {
   return (
     <form className="live-camera-form" onSubmit={submit}>
       <input aria-label="Tên camera" onChange={(event) => setName(event.target.value)} placeholder="Tên camera" required value={name} />
-      {demoVideos?.length > 0 && (
-        <select aria-label="Nguồn camera" onChange={(event) => setDemo(event.target.value)} value={demo}>
-          <option value="">YouTube Live</option>
-          {demoVideos.map((video) => <option key={video.path} value={video.path}>Video demo: {video.path}</option>)}
-        </select>
-      )}
+      <select aria-label="Nguồn camera" onChange={(event) => setDemo(event.target.value)} value={demo}>
+        <option value="">YouTube Live</option>
+        <option value={RTSP}>Camera IP (RTSP)</option>
+        {demoVideos?.map((video) => <option key={video.path} value={video.path}>Video demo: {video.path}</option>)}
+      </select>
       {!demo && <input aria-label="URL YouTube Live" onChange={(event) => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" required type="url" value={url} />}
+      {demo === RTSP && (
+        <input aria-label="URL camera RTSP" autoComplete="off" onChange={(event) => setUrl(event.target.value)}
+          pattern="rtsps?://.+" placeholder="rtsp://user:mật-khẩu@192.168.1.10:554/stream" required title="URL bắt đầu bằng rtsp:// hoặc rtsps://" value={url} />
+      )}
       <button className="live-button primary" type="submit"><Icon name="video" size={14} />Thêm camera</button>
       {error && <span className="live-error">{error}</span>}
     </form>
@@ -359,14 +353,16 @@ function LiveWorkspace({ licensePlate }) {
           <div className="live-stage">
             {camera.embed_url ? (
               <iframe allow="autoplay; encrypted-media" className="live-player" src={`${camera.embed_url}?autoplay=1&mute=1`} title={`Trình phát ${camera.name}`} />
-            ) : camera.source_type === 'file' ? (
+            ) : camera.source_type === 'file' || camera.source_type === 'rtsp' ? (
               <SnapshotPlayer camera={camera} running={Boolean(active)} />
             ) : (
               <div className="live-player placeholder">Không nhúng được link kênh; mở trực tiếp trên YouTube.</div>
             )}
             <Stats session={session} />
           </div>
-          {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p> : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
+          {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p>
+            : camera.source_type === 'rtsp' ? <p className="live-muted">Camera IP: hiển thị khung hình mới nhất có biển số; mật khẩu trong URL không được gửi về trình duyệt.</p>
+            : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
             {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (

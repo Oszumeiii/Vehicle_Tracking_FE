@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { confidenceLabels, evidenceUrl, resultDetail } from '../api/live.js'
+import { confidenceLabels, evidenceUrl, resultDetail, videoInfo, videoSrc } from '../api/live.js'
 import { FrameImage } from './ExtractedFrames.jsx'
 import Icon from './Icon.jsx'
 
@@ -30,8 +30,46 @@ function Crop({ detectionId, resultId }) {
   return <div className="live-crop">{src ? <img alt="Ảnh cắt biển số" src={src} /> : <Icon name="car" size={18} />}</div>
 }
 
+/** The track's video (its clip, or a cut of the camera recording), started where the plate shows up. */
+function TrackVideo({ track, onRecording }) {
+  const [info, setInfo] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    videoInfo(track.resultId)
+      .then((value) => !cancelled && setInfo(value))
+      .catch(() => !cancelled && setInfo({ available: false }))
+    return () => {
+      cancelled = true
+    }
+  }, [track.resultId])
+  if (!info) return <p className="live-muted">Đang tìm video…</p>
+  return (
+    <div className="live-video">
+      {info.available ? (
+        <video
+          autoPlay
+          controls
+          muted
+          onLoadedMetadata={(event) => {
+            const offset = Number(info.first_seen_offset) || 0
+            if (offset > 0) event.currentTarget.currentTime = Math.max(0, offset - 1)
+          }}
+          src={videoSrc(info.url)}
+        />
+      ) : (
+        <p className="live-muted">Video không còn lưu (bản ghi của camera chỉ giữ vài giờ; clip lâu dài chỉ có cho biển đọc rõ hoặc có cảnh báo).</p>
+      )}
+      {onRecording && info.kind !== 'media' && (
+        <button className="live-button" onClick={() => onRecording(info.captured_from || track.capturedFrom)} type="button">
+          <Icon name="video" size={14} />Mở trong bản ghi
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** Keyframes still stored for one track (retention may keep only one), with the plate outlined. */
-function TrackEvidence({ track, onClose }) {
+function TrackEvidence({ track, onClose, onRecording }) {
   const [frames, setFrames] = useState(null)
   useEffect(() => {
     const urls = []
@@ -61,6 +99,7 @@ function TrackEvidence({ track, onClose }) {
           <span>{time(track.capturedFrom)} · {confidenceLabels[track.status] || track.status}</span>
           <button onClick={onClose} type="button">Đóng</button>
         </div>
+        <TrackVideo onRecording={onRecording && ((at) => { onClose(); onRecording(at) })} track={track} />
         {frames === null && <p className="live-muted">Đang tải khung hình…</p>}
         {frames?.length === 0 && <p className="live-muted">Keyframe đã được dọn theo thời hạn lưu; crop vẫn còn.</p>}
         <div className="live-modal-frames">
@@ -72,7 +111,7 @@ function TrackEvidence({ track, onClose }) {
 }
 
 /** Plates read on the camera, newest first; watched or searched plates stand out. */
-function LiveFeed({ tracks, isHighlighted, emptyText }) {
+function LiveFeed({ tracks, isHighlighted, emptyText, onRecording }) {
   const [opened, setOpened] = useState(null)
   if (!tracks.length) return <p className="live-empty">{emptyText}</p>
   return (
@@ -96,7 +135,7 @@ function LiveFeed({ tracks, isHighlighted, emptyText }) {
           </button>
         ))}
       </div>
-      {opened && <TrackEvidence onClose={() => setOpened(null)} track={opened} />}
+      {opened && <TrackEvidence onClose={() => setOpened(null)} onRecording={onRecording} track={opened} />}
     </>
   )
 }

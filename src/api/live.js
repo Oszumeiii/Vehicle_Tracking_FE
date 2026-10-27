@@ -1,4 +1,5 @@
-import { ApiError, request } from './client.js'
+import { ApiError, getToken, request } from './client.js'
+import { API_ORIGIN } from '../services/config.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
 
@@ -99,6 +100,18 @@ export async function cameraResults(cameraId, { plate = '', sightings = false, l
 
 /** Detection evidence of one result: crops and the keyframe that is still stored. */
 export const resultDetail = (resultId) => request(`/api/v2/recognition-results/${resultId}`)
+
+/** Where a result's video is: clip, cut of the camera recording, uploaded video, or none. */
+export const videoInfo = (resultId) => request(`/api/v2/recognition-results/${resultId}/video-info`)
+
+/** A video URL usable in <video src>: it cannot send the Bearer header, so the token goes in the query. */
+export const videoSrc = (path) => `${API_ORIGIN}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(getToken() || '')}`
+
+export const recordingCoverage = async (cameraId) =>
+  (await request(`/api/v2/stream-sources/${cameraId}/recording/coverage`)).items
+
+export const recordingPath = (cameraId, from, to) =>
+  `/api/v2/stream-sources/${cameraId}/recording?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
 
 /** An authenticated evidence file as an object URL; null if it was pruned or is missing. */
 export async function evidenceUrl(path) {

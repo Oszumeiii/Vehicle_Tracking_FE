@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { editDistance, normalizePlate } from '../api/extractFrames.js'
-import { ACTIVE, addWatch, cameraResults, cameraSnapshot, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession } from '../api/live.js'
+import { ACTIVE, addWatch, cameraResults, cameraSnapshot, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import Icon from './Icon.jsx'
 import LiveFeed from './LiveFeed.jsx'
@@ -187,7 +187,61 @@ function Watchlist() {
   )
 }
 
-function History({ camera, plate, isHighlighted }) {
+const toLocalInput = (date) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 19)
+}
+
+/** The camera's rolling recording: what is still kept, and two minutes around a chosen time. */
+function Recording({ camera, at }) {
+  const [spans, setSpans] = useState(null)
+  const [error, setError] = useState('')
+  const [moment, setMoment] = useState(at ? toLocalInput(new Date(at)) : '')
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    recordingCoverage(camera.id)
+      .then((items) => {
+        setSpans(items)
+        if (!at && items.length) setMoment(toLocalInput(new Date(Date.parse(items[items.length - 1].to) - 120000)))
+      })
+      .catch((loadError) => setError(loadError.message))
+  }, [camera.id, at])
+  const play = (value = moment) => {
+    if (!value) return
+    const center = new Date(value).getTime()
+    const span = spans?.find((item) => Date.parse(item.from) <= center && Date.parse(item.to) >= center)
+    if (!span) {
+      setSrc('')
+      setError('Thời điểm này không còn trong bản ghi.')
+      return
+    }
+    setError('')
+    const from = new Date(Math.max(Date.parse(span.from), center - 60000)).toISOString()
+    const to = new Date(Math.min(Date.parse(span.to), center + 60000)).toISOString()
+    setSrc(videoSrc(recordingPath(camera.id, from, to)))
+  }
+  useEffect(() => {
+    if (at && spans) play(toLocalInput(new Date(at)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spans])
+  if (!spans && !error) return <p className="live-muted">Đang tải bản ghi…</p>
+  return (
+    <div className="live-recording">
+      <p className="live-muted">
+        Camera được ghi liên tục và giữ trong vài giờ gần nhất.{' '}
+        {spans?.length ? `Còn ${spans.length} khoảng: ${spans.map((s) => `${new Date(s.from).toLocaleTimeString('vi-VN')}–${new Date(s.to).toLocaleTimeString('vi-VN')}`).join(', ')}.` : 'Chưa có bản ghi nào.'}
+      </p>
+      <div className="live-recording-controls">
+        <input aria-label="Thời điểm cần xem" onChange={(event) => setMoment(event.target.value)} step="1" type="datetime-local" value={moment} />
+        <button className="live-button primary" disabled={!spans?.length} onClick={() => play()} type="button"><Icon name="video" size={14} />Xem 2 phút quanh mốc</button>
+      </div>
+      {error && <span className="live-error">{error}</span>}
+      {src && <video autoPlay className="live-recording-video" controls key={src} muted src={src} />}
+    </div>
+  )
+}
+
+function History({ camera, plate, isHighlighted, onRecording }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -200,7 +254,7 @@ function History({ camera, plate, isHighlighted }) {
   return (
     <>
       <p className="live-muted">{plate ? `Các lượt xuất hiện của biển ${plate}` : 'Các lượt xe đã ghi nhận'}: mỗi dòng gộp các track cùng biển trong vài phút.</p>
-      <LiveFeed emptyText="Chưa có kết quả nào." isHighlighted={isHighlighted} tracks={rows} />
+      <LiveFeed emptyText="Chưa có kết quả nào." isHighlighted={isHighlighted} onRecording={onRecording} tracks={rows} />
     </>
   )
 }
@@ -212,6 +266,7 @@ function LiveWorkspace({ licensePlate }) {
   const [session, setSession] = useState(null)
   const [tracks, setTracks] = useState([])
   const [tab, setTab] = useState('feed')
+  const [recordingAt, setRecordingAt] = useState(null)
   const [stream, setStream] = useState('')
   const [alerts, setAlerts] = useState([])
   const [sound, setSound] = useState(false)
@@ -257,6 +312,10 @@ function LiveWorkspace({ licensePlate }) {
       .catch((loadError) => setError(loadError.message))
   }, [selectCamera])
 
+  const openRecording = (at) => {
+    setRecordingAt(at)
+    setTab('recording')
+  }
   const replaceCamera = (updated) => setCameras((list) => list.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)))
 
   // Recent stored plates first, then follow the camera's event stream.
@@ -365,12 +424,13 @@ function LiveWorkspace({ licensePlate }) {
             : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
-            {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
+            {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
               <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
             ))}
           </div>
-          {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} tracks={tracks} />}
-          {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} plate={target} />}
+          {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} onRecording={openRecording} tracks={tracks} />}
+          {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={openRecording} plate={target} />}
+          {tab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
           {tab === 'zones' && <ZoneEditor camera={camera} key={camera.id} onSaved={replaceCamera} />}
           {tab === 'watchlist' && <Watchlist />}
         </section>

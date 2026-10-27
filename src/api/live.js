@@ -40,6 +40,10 @@ export async function listDemoVideos() {
 export const createDemoCamera = (name, path) =>
   request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'file', path } })
 
+/** An IP camera; the API keeps the URL's password and returns it as ***. */
+export const createRtspCamera = (name, url) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'rtsp', url } })
+
 export const updateCamera = (id, changes) =>
   request(`/api/v2/stream-sources/${id}`, { method: 'PATCH', body: changes })
 

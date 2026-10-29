@@ -5,51 +5,43 @@ import { AccountSettingsSection } from '../features/settings/components/AccountS
 import { SettingsActionFooter } from '../features/settings/components/SettingsActionFooter'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 
-const SETTINGS_STORAGE_KEY = 'vais_alpr_system_settings'
-
-function getInitialSettings() {
-  try {
-    const saved = localStorage.getItem(SETTINGS_STORAGE_KEY)
-    if (saved) {
-      return JSON.parse(saved)
-    }
-  } catch {
-    // Fallback to defaults
-  }
-  return { topK: '5', autoplayNext: true }
-}
+import { readDisplaySettings, SETTINGS_STORAGE_KEY } from '../lib/displaySettings'
+import { useToast } from '../ui'
 
 /**
  * Cài đặt hệ thống - VAIS-Forensic ALPR
  */
 export function SettingsPage() {
-  const initial = getInitialSettings()
+  const [initial] = useState(readDisplaySettings)
+  const toast = useToast()
   const [topK, setTopK] = useState(() => initial.topK || '5')
   const [autoplayNext, setAutoplayNext] = useState(() => initial.autoplayNext ?? true)
-  const [isSaving, setIsSaving] = useState(false)
+  const isSaving = false
   const [saveSuccessNotice, setSaveSuccessNotice] = useState(false)
 
   const handleSaveSettings = () => {
-    setIsSaving(true)
     const settingsPayload = {
       topK,
       autoplayNext,
       updatedAt: new Date().toISOString(),
     }
 
-    setTimeout(() => {
+    try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settingsPayload))
-      setIsSaving(false)
       setSaveSuccessNotice(true)
-      setTimeout(() => setSaveSuccessNotice(false), 3000)
-    }, 600)
+    } catch {
+      toast.error('Không lưu được thiết lập trong trình duyệt. Vui lòng kiểm tra quyền lưu trữ.')
+    }
   }
 
   const handleResetDefaults = () => {
-    setTopK('5')
-    setAutoplayNext(true)
-    localStorage.removeItem(SETTINGS_STORAGE_KEY)
-    alert('Đã khôi phục các tham số cấu hình về mặc định: Top 5 đoạn rõ nhất, Tự động phát tiếp theo: BẬT.')
+    try {
+      localStorage.removeItem(SETTINGS_STORAGE_KEY)
+      setTopK('5')
+      setAutoplayNext(true)
+      setSaveSuccessNotice(false)
+      toast.success('Đã khôi phục thiết lập mặc định trên trình duyệt này.')
+    } catch { toast.error('Không khôi phục được thiết lập. Vui lòng kiểm tra quyền lưu trữ.') }
   }
 
   return (
@@ -59,7 +51,7 @@ export function SettingsPage() {
               <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg flex items-center justify-between text-xs font-semibold animate-fadeIn select-none">
                 <div className="flex items-center gap-2">
                   <MaterialIcon name="check_circle" className="text-emerald-600 text-base" />
-                  <span>Đã lưu thành công các thiết lập hệ thống!</span>
+                  <span>Đã lưu thiết lập trên trình duyệt này. Áp dụng khi mở trang tra cứu.</span>
                 </div>
                 <button
                   type="button"
@@ -75,7 +67,7 @@ export function SettingsPage() {
               <div>
                 <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Cấu Hình &amp; Thiết Lập Hệ Thống</h1>
                 <p className="text-sm text-slate-500 mt-1">
-                  Quản lý tham số thuật toán ALPR, lưu trữ đám mây và phân quyền tài khoản
+                  Tùy chọn hiển thị trên trình duyệt này và thông tin tài khoản
                 </p>
               </div>
               <span className="font-mono text-xs bg-slate-200/70 text-slate-700 px-2.5 py-1 rounded-md font-semibold">
@@ -96,8 +88,8 @@ export function SettingsPage() {
 
             <SettingsActionFooter
               isSaving={isSaving}
-              onSave={handleSaveSettings}
-              onReset={handleResetDefaults}
+              onSaveSettings={handleSaveSettings}
+              onResetDefaults={handleResetDefaults}
             />
           </div>
     </div>

@@ -1,3 +1,4 @@
+import { useModalDialog } from '../../../ui/useModalDialog'
 import React, { useState } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 
@@ -13,6 +14,7 @@ function ReviewForm({
   isSaving = false,
 }) {
 
+  const dialogRef = useModalDialog(true)
   const [action, setAction] = useState('correct')
   const [correctedText, setCorrectedText] = useState(
     segment.hasRealPlate ? segment.plate : ''
@@ -36,7 +38,7 @@ function ReviewForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 select-none animate-fadeIn">
+    <dialog ref={dialogRef} aria-label="Kiểm duyệt biển số" onCancel={(event) => { event.preventDefault(); if (!isSaving) onClose() }} className="ui-dialog w-[calc(100%-2rem)] max-w-md p-0 border-0 rounded-2xl max-h-[90dvh] overflow-y-auto">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -49,13 +51,14 @@ function ReviewForm({
                 Kiểm Duyệt Biển Số Xe #{segment.sourceTrackId || segment.id}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Lưu kết quả thẩm định vào cơ sở dữ liệu NestJS (Revision: {segment.revision || 0})
+                Đối chiếu bằng chứng trước khi lưu kết quả.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng kiểm duyệt" disabled={isSaving}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
           >
             <MaterialIcon name="close" className="text-base" />
@@ -121,11 +124,11 @@ function ReviewForm({
           {/* Corrected Text Input (When action is 'correct') */}
           {action === 'correct' && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="review-plate" className="block text-xs font-semibold text-slate-700 mb-1">
                 Biển kiểm soát chuẩn:
               </label>
               <input
-                type="text"
+                id="review-plate" type="text"
                 value={correctedText}
                 onChange={(e) => setCorrectedText(e.target.value.toUpperCase())}
                 placeholder="Nhập biển số (ví dụ: 43A-123.45)..."
@@ -173,7 +176,7 @@ function ReviewForm({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   )
 }
 

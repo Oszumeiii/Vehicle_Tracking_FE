@@ -151,6 +151,7 @@ export function TacticalQueryBar({
               onChange={(e) => onTopKChange(e.target.value)}
               className="border-none bg-transparent font-label-md text-label-md font-semibold text-on-surface p-0 pr-6 focus:ring-0 cursor-pointer outline-none"
             >
+              <option value="3">Top 3 đoạn</option>
               <option value="5">Top 5 đoạn</option>
               <option value="10">Top 10 đoạn</option>
               <option value="20">Top 20 đoạn</option>

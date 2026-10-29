@@ -1,3 +1,5 @@
+import { useMediaQuery } from '../../ui/useMediaQuery'
+import { useModalDialog } from '../../ui/useModalDialog'
 import React from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { MaterialIcon } from '../common/MaterialIcon'
@@ -11,15 +13,15 @@ export function SideNavBar({ open = false, onClose }) {
   const { user, logout } = useAuth()
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin')
 
-  return (
-    <>
-      {open && <div className="fixed inset-0 top-14 z-30 bg-slate-900/40 md:hidden" onClick={onClose} aria-hidden="true" />}
+  const desktop = useMediaQuery('(min-width: 768px)')
+  const dialogRef = useModalDialog(open && !desktop)
+  const content = (
       <aside
-        className={`fixed md:static top-14 bottom-0 left-0 z-30 w-64 shrink-0 flex flex-col justify-between p-3.5 bg-white border-r border-slate-200 select-none transition-transform md:translate-x-0 ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        id="primary-navigation"
+        className="w-64 h-full shrink-0 flex flex-col justify-between p-3.5 bg-white border-r border-slate-200 overflow-y-auto"
       >
         <div className="flex flex-col gap-3">
+          {!desktop && <button type="button" onClick={onClose} className="self-end min-h-11 px-3 text-sm">Đóng menu</button>}
           <div className="flex items-center gap-2.5 px-1 py-1">
             <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100 text-[#2563eb]">
               <MaterialIcon name="fingerprint" className="text-[20px]" />
@@ -36,7 +38,7 @@ export function SideNavBar({ open = false, onClose }) {
             className="w-full flex items-center justify-center gap-1.5 py-2 bg-blue-50 hover:bg-blue-100 text-[#2563eb] border border-blue-200 rounded-lg font-label-md text-label-md font-semibold transition-colors"
           >
             <MaterialIcon name="add_circle" className="text-[16px]" />
-            <span>Tải lên video mới</span>
+            <span>Mở tra cứu video</span>
           </Link>
 
           <nav className="flex flex-col gap-1 mt-1" aria-label="Điều hướng chính">
@@ -69,8 +71,10 @@ export function SideNavBar({ open = false, onClose }) {
           <span>Đăng xuất</span>
         </button>
       </aside>
-    </>
   )
+  if (desktop) return content
+  if (!open) return null
+  return <dialog ref={dialogRef} aria-label="Menu điều hướng" className="nav-dialog p-0 border-0" onCancel={(event) => { event.preventDefault(); onClose?.() }}>{content}</dialog>
 }
 
 export default SideNavBar

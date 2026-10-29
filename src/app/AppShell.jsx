@@ -7,8 +7,8 @@ import { SideNavBar } from '../components/layout/SideNavBar'
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   return (
-    <div className="h-screen flex flex-col bg-background text-on-surface antialiased overflow-hidden">
-      <TopNavBar onToggleMenu={() => setMenuOpen((open) => !open)} />
+    <div className="h-dvh flex flex-col bg-background text-on-surface antialiased overflow-hidden">
+      <TopNavBar menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((open) => !open)} />
       <div className="pt-14 flex flex-1 min-h-0">
         <SideNavBar open={menuOpen} onClose={() => setMenuOpen(false)} />
         <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">

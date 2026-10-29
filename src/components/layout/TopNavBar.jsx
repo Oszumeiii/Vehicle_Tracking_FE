@@ -25,7 +25,7 @@ function BackendStatus() {
 /**
  * Top bar of the app shell: brand, backend status and the signed-in user.
  */
-export function TopNavBar({ onToggleMenu }) {
+export function TopNavBar({ onToggleMenu, menuOpen }) {
   const { user, logout } = useAuth()
 
   const displayName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'Người dùng'
@@ -37,8 +37,8 @@ export function TopNavBar({ onToggleMenu }) {
         <button
           type="button"
           onClick={onToggleMenu}
-          aria-label="Mở menu điều hướng"
-          className="md:hidden p-1.5 rounded-lg text-secondary hover:bg-slate-100 cursor-pointer"
+          aria-label="Mở menu điều hướng" aria-expanded={menuOpen} aria-controls="primary-navigation"
+          className="md:hidden min-w-11 min-h-11 p-1.5 rounded-lg text-secondary hover:bg-slate-100 cursor-pointer"
         >
           <MaterialIcon name="menu" className="text-[22px]" />
         </button>

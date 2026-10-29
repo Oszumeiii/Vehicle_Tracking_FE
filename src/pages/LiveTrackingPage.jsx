@@ -1,3 +1,5 @@
+import { MACHINE_STATUS, describe } from '../lib/labels'
+import { readDisplaySettings } from '../lib/displaySettings'
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { TacticalQueryBar } from '../features/tracking/components/TacticalQueryBar'
 import { ForensicVideoStage } from '../features/tracking/components/ForensicVideoStage'
@@ -74,12 +76,14 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   const [targetPlate, setTargetPlate] = useState('')
   const [videoSource, setVideoSource] = useState('')
   const [currentJobId, setCurrentJobId] = useState(null)
-  const [topKOption, setTopKOption] = useState('5')
+  const [topKOption, setTopKOption] = useState(() => readDisplaySettings().topK)
   const [showGrid, setShowGrid] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [jobStatus, setJobStatus] = useState(null)
+
+  const [autoplayNext] = useState(() => readDisplaySettings().autoplayNext)
 
   // Real Video Player State
   const videoRef = useRef(null)
@@ -197,13 +201,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
               similarity = calculatePlateSimilarity(cleanQuery, plateText)
             }
 
-            const machineStatusMap = {
-              readable: 'Đọc rõ',
-              ambiguous: 'Nghi ngờ',
-              unreadable: 'Không đọc được',
-              not_run: 'Chưa OCR',
-            }
-            const machineStatusLabel = machineStatusMap[p.machine_status] || 'Chờ xử lý'
+            const machineStatusLabel = describe(MACHINE_STATUS, p.machine_status).label
 
             let badgeLabel = idx === 0 ? 'Tốt nhất' : 'Rõ nét'
             let tag = 'Chờ duyệt'
@@ -220,7 +218,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
               tag = 'Đã bác bỏ'
               badgeLabel = 'Bác bỏ'
             } else if (p.machine_status === 'readable') {
-              tag = 'Máy đọc rõ'
+              tag = 'Máy đã đọc ký tự'
               badgeLabel = 'Tự động'
             } else if (p.machine_status === 'ambiguous') {
               tag = 'Máy nghi ngờ'
@@ -233,7 +231,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             if (cleanQuery && hasRealPlate) {
               if (similarity >= 90) {
                 badgeLabel = `Khớp ${similarity}%`
-                tag = 'Trùng khớp'
+                tag = similarity === 100 ? 'Trùng khớp truy vấn' : 'Gần khớp truy vấn'
               } else if (similarity >= 60) {
                 badgeLabel = `Gần đúng ${similarity}%`
               }
@@ -268,6 +266,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
               hasRealPlate,
               similarity,
               machineStatus: p.machine_status,
+              confidenceStatus: p.confidence_status,
               machineStatusLabel,
               reviewStatus: p.review_status,
               recognitionMethod: p.recognition_method,
@@ -424,6 +423,12 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   // Video element playback event handlers
   const handleTimeUpdate = (e) => {
     setCurrentTime(e.target.currentTime)
+    if (e.target.paused || !activeSegment || e.target.currentTime < activeSegment.endSeconds) return
+    const index = displayedSegments.findIndex((segment) => segment.id === activeSegment.id)
+    if (index < 0 || e.target.currentTime > activeSegment.endSeconds + 1) return
+    const next = displayedSegments[index + 1]
+    if (autoplayNext && next) handleSelectSegment(next)
+    else e.target.pause()
   }
 
   const handleLoadedMetadata = (e) => {
@@ -502,7 +507,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
       pollTimerRef.current = setInterval(async () => {
         try {
           const data = await jobService.getJobById(jobId)
-          setJobStatus(data)
+          setJobStatus({ ...data, _receivedAt: Date.now(), _pollError: false })
 
           if (data.status === 'succeeded') {
             clearInterval(pollTimerRef.current)
@@ -514,7 +519,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             alert(`Phân tích video thất bại: ${data.error_message || 'Lỗi không xác định'}`)
           }
         } catch {
-          // network error during polling
+          setJobStatus((previous) => ({ ...previous, _pollError: true }))
         }
       }, 2000)
     },
@@ -673,7 +678,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
                   rawId: item.id,
                   revision: item.revision || 0,
                   title: `Lần xuất hiện #${idx + 1} (${plateText})`,
-                  badgeLabel: sim >= 90 ? 'Khớp chính xác' : `Khớp ${sim}%`,
+                  badgeLabel: sim === 100 ? 'Khớp chính xác' : `Khớp ${sim}%`,
                   startSeconds: startSec,
                   endSeconds: endSec,
                   timeRange: `[${startSec.toFixed(1)}s - ${endSec.toFixed(1)}s]`,
@@ -686,7 +691,8 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
                   similarity: sim,
                   hasRealPlate: true,
                   machineStatus: item.machine_status,
-                  machineStatusLabel: item.machine_status === 'readable' ? 'Đọc rõ' : (item.machine_status === 'ambiguous' ? 'Nghi ngờ' : 'Không đọc được'),
+                  confidenceStatus: item.confidence_status,
+                  machineStatusLabel: describe(MACHINE_STATUS, item.machine_status).label,
                   reviewStatus: item.review_status,
                   methodLabel: item.recognition_method === 'joint_multiframe' ? 'Joint 5-Frame CTC' : 'ALPR',
                   duration: `${(endSec - startSec).toFixed(1)}s`,
@@ -726,7 +732,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             ...seg,
             similarity: sim,
             badgeLabel:
-              sim >= 90 ? 'Khớp chính xác' : sim >= 60 ? `Khớp ${sim}%` : seg.badgeLabel,
+              sim === 100 ? 'Khớp chính xác' : sim >= 60 ? `Khớp ${sim}%` : seg.badgeLabel,
           }
         })
         reRanked.sort((a, b) => (b.similarity || 0) - (a.similarity || 0))
@@ -841,7 +847,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   }, [segments, topKOption])
 
   return (
-    <div className="bg-background text-on-surface h-full flex flex-col font-body-md text-body-md overflow-hidden antialiased select-none">
+    <div className="bg-background text-on-surface tracking-page h-full flex flex-col font-body-md text-body-md overflow-hidden antialiased select-none">
       {/* Hidden File Input */}
       <input
         type="file"
@@ -877,9 +883,9 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
       </div>
 
       {/* Main Workspace (Left 65% / Right 35%) */}
-      <main className="flex-1 flex flex-col lg:flex-row overflow-hidden w-full flex-1 min-h-0 bg-background">
+      <main className="tracking-workspace flex-1 flex flex-col lg:flex-row overflow-hidden w-full flex-1 min-h-0 bg-background">
         {/* Left Column (65%): Video Player & Multi-Track Timeline */}
-        <section className="lg:w-[65%] w-full flex flex-col border-r border-outline-variant bg-surface-container-lowest overflow-hidden">
+        <section className="tracking-player lg:w-[65%] w-full flex flex-col border-r border-outline-variant bg-surface-container-lowest overflow-hidden">
           <ForensicVideoStage
             videoRef={videoRef}
             videoUrl={videoUrl}

@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
+import { useModalDialog } from './useModalDialog'
 import { MaterialIcon } from '../components/common/MaterialIcon'
-import { MACHINE_STATUS, describe } from '../lib/labels'
+import { CONFIDENCE_STATUS, describe } from '../lib/labels'
 
 /** Shared building blocks; every screen composes these instead of restyling its own. */
 
@@ -19,7 +20,7 @@ export function Button({ variant = 'primary', size = 'md', icon, loading = false
     <button
       type="button"
       className={cx(
-        'inline-flex items-center justify-center rounded-lg border font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+        'min-h-11 inline-flex items-center justify-center rounded-lg border font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
         sizes,
         BUTTON_VARIANTS[variant],
         className,
@@ -39,7 +40,7 @@ export function IconButton({ icon, label, className, ...props }) {
       type="button"
       aria-label={label}
       title={label}
-      className={cx('p-1.5 rounded-lg text-secondary hover:bg-slate-100 hover:text-on-surface cursor-pointer disabled:opacity-50', className)}
+      className={cx('min-w-11 min-h-11 p-1.5 rounded-lg text-secondary hover:bg-slate-100 hover:text-on-surface cursor-pointer disabled:opacity-50', className)}
       {...props}
     >
       <MaterialIcon name={icon} className="text-[20px]" />
@@ -110,11 +111,11 @@ export function PlateBadge({ plate, className }) {
 }
 
 export function ConfidenceBadge({ status, confidence }) {
-  const { label, tone } = describe(MACHINE_STATUS, status)
+  const { label, tone } = describe(CONFIDENCE_STATUS, status)
   return (
     <Badge tone={tone}>
       {label}
-      {Number.isFinite(confidence) && <span className="font-mono font-normal">{(confidence * 100).toFixed(0)}%</span>}
+      {Number.isFinite(confidence) && <span title="Điểm OCR do mô hình trả về; không phải xác suất đọc đúng." className="font-mono font-normal">Điểm OCR: {confidence.toFixed(3)}</span>}
     </Badge>
   )
 }
@@ -163,20 +164,13 @@ export function QueryState({ query, isEmpty, empty, loading, children }) {
 }
 
 export function Modal({ open, onClose, title, footer, size = 'md', children }) {
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (event) => event.key === 'Escape' && onClose?.()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const dialogRef = useModalDialog(open)
   if (!open) return null
   const width = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-3xl', xl: 'max-w-5xl' }[size]
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" onClick={onClose}>
+  return createPortal(
+    <dialog ref={dialogRef} aria-label={typeof title === 'string' ? title : 'Hộp thoại'} onCancel={(event) => { event.preventDefault(); onClose?.() }} className={cx('ui-dialog p-0 border-0 bg-transparent w-[calc(100%-2rem)]', width)} onClick={(event) => { if (event.target === event.currentTarget) onClose?.() }}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={typeof title === 'string' ? title : undefined}
+        role="document"
         className={cx('w-full bg-white rounded-xl shadow-2xl flex flex-col max-h-[90vh]', width)}
         onClick={(event) => event.stopPropagation()}
       >
@@ -184,10 +178,10 @@ export function Modal({ open, onClose, title, footer, size = 'md', children }) {
           <h2 className="font-headline-sm text-headline-sm">{title}</h2>
           <IconButton icon="close" label="Đóng" onClick={onClose} />
         </header>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-3 sm:p-5 overflow-y-auto min-h-0">{children}</div>
         {footer && <footer className="flex justify-end gap-2 px-5 py-3 border-t border-slate-100">{footer}</footer>}
       </div>
-    </div>
+    </dialog>, document.body
   )
 }
 

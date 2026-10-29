@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import { TopNavBar } from '../components/layout/TopNavBar'
-import { SideNavBar } from '../components/layout/SideNavBar'
+import { useTabNavigate } from '../app/useTabNavigate'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 import { reportService } from '../features/reports/services/reportService'
 import { downloadPlateImage } from '../services/apiClient'
 
-export function VehiclesPage({ onTabChange }) {
+export function VehiclesPage() {
+  const onTabChange = useTabNavigate()
   const [vehicles, setVehicles] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(false)
@@ -28,17 +28,7 @@ export function VehiclesPage({ onTabChange }) {
   }, [searchQuery])
 
   return (
-    <div className="h-full flex flex-col font-body-md text-on-surface bg-[#f8fafc] antialiased overflow-hidden">
-      <TopNavBar activeTab="vehicles" onTabChange={onTabChange} />
-
-      <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        <SideNavBar
-          activeSection="vehicles"
-          onSectionChange={onTabChange}
-          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
-        />
-
-        <main className="flex-1 flex flex-col p-6 overflow-y-auto">
+    <div className="flex-1 min-h-0 flex flex-col p-6 overflow-y-auto bg-[#f8fafc] font-body-md text-on-surface">
           {/* Header */}
           <div className="mb-6 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -209,8 +199,6 @@ export function VehiclesPage({ onTabChange }) {
               <span>Cơ sở dữ liệu PostgreSQL ALPR</span>
             </div>
           </div>
-        </main>
-      </div>
     </div>
   )
 }

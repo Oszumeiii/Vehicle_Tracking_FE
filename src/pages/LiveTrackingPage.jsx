@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { TopNavBar } from '../components/layout/TopNavBar'
 import { TacticalQueryBar } from '../features/tracking/components/TacticalQueryBar'
 import { ForensicVideoStage } from '../features/tracking/components/ForensicVideoStage'
 import { ForensicTimeline } from '../features/tracking/components/ForensicTimeline'
@@ -69,7 +68,7 @@ function formatTimecode(seconds) {
 /**
  * VAIS-Forensic ALPR - Live Video Tracking Workstation (NestJS API v2)
  */
-export function LiveTrackingPage({ onTabChange, initialSession = null, onSessionConsumed = null }) {
+export function LiveTrackingPage({ initialSession = null, onSessionConsumed = null }) {
   const [segments, setSegments] = useState([])
   const [activeSegment, setActiveSegment] = useState(null)
   const [targetPlate, setTargetPlate] = useState('')
@@ -856,11 +855,8 @@ export function LiveTrackingPage({ onTabChange, initialSession = null, onSession
         className="hidden"
       />
 
-      {/* Top Navigation Bar */}
-      <TopNavBar activeTab="dashboard" onTabChange={onTabChange} />
-
       {/* Sub-Header: Tactical Query Control Bar */}
-      <div className="pt-14 shrink-0">
+      <div className="shrink-0">
         <TacticalQueryBar
           targetPlate={targetPlate}
           onTargetPlateChange={setTargetPlate}
@@ -881,7 +877,7 @@ export function LiveTrackingPage({ onTabChange, initialSession = null, onSession
       </div>
 
       {/* Main Workspace (Left 65% / Right 35%) */}
-      <main className="flex-1 flex flex-col lg:flex-row overflow-hidden w-full h-[calc(100vh-7rem)] bg-background">
+      <main className="flex-1 flex flex-col lg:flex-row overflow-hidden w-full flex-1 min-h-0 bg-background">
         {/* Left Column (65%): Video Player & Multi-Track Timeline */}
         <section className="lg:w-[65%] w-full flex flex-col border-r border-outline-variant bg-surface-container-lowest overflow-hidden">
           <ForensicVideoStage

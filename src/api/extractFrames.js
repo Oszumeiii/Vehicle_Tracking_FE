@@ -17,21 +17,8 @@ export const stageLabels = {
   complete: 'Hoàn tất',
 }
 
-/** Same rule as the backend (uppercase, no spaces/hyphens), plus dots typed as "51A-123.45". */
-export function normalizePlate(value) {
-  return (value || '').replace(/[\s.-]+/gu, '').toUpperCase()
-}
-
-export function editDistance(a, b) {
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index)
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i]
-    for (let j = 1; j <= b.length; j++)
-      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)))
-    previous = current
-  }
-  return previous[b.length]
-}
+import { editDistance, normalizePlate } from '../lib/plate.js'
+export { editDistance, normalizePlate }
 
 function formatTime(seconds) {
   if (seconds === null || seconds === undefined) return ''

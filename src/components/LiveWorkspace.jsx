@@ -312,6 +312,8 @@ function LiveWorkspace({ licensePlate }) {
       .catch((loadError) => setError(loadError.message))
   }, [selectCamera])
 
+  // A demo camera replays a file and has no recording tab; its tracks' videos are cut from the file.
+  const hasRecording = camera?.source_type !== 'file'
   const openRecording = (at) => {
     setRecordingAt(at)
     setTab('recording')
@@ -428,8 +430,8 @@ function LiveWorkspace({ licensePlate }) {
               <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
             ))}
           </div>
-          {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} onRecording={openRecording} tracks={tracks} />}
-          {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={openRecording} plate={target} />}
+          {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} onRecording={hasRecording ? openRecording : undefined} tracks={tracks} />}
+          {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={hasRecording ? openRecording : undefined} plate={target} />}
           {tab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
           {tab === 'zones' && <ZoneEditor camera={camera} key={camera.id} onSaved={replaceCamera} />}
           {tab === 'watchlist' && <Watchlist />}

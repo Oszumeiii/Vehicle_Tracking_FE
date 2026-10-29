@@ -243,6 +243,7 @@ function CreateSet({ onCreated }) {
   const [name, setName] = useState('')
   const [camera, setCamera] = useState('')
   const [perBin, setPerBin] = useState(30)
+  const [minWidth, setMinWidth] = useState(51)
   const [error, setError] = useState('')
   useEffect(() => {
     listCameras().then((list) => { setCameras(list); setCamera((current) => current || list[0]?.id || '') }).catch(() => {})
@@ -251,7 +252,7 @@ function CreateSet({ onCreated }) {
     event.preventDefault()
     setError('')
     try {
-      onCreated(await createSet(name.trim(), camera, perBin))
+      onCreated(await createSet(name.trim(), camera, perBin, minWidth))
       setName('')
     } catch (createError) {
       setError(createError.message)
@@ -264,6 +265,7 @@ function CreateSet({ onCreated }) {
         {cameras.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
       <input aria-label="Số mẫu mỗi khoảng tin cậy" max={200} min={1} onChange={(event) => setPerBin(Number(event.target.value))} title="Số mẫu mỗi khoảng tin cậy (7 khoảng)" type="number" value={perBin} />
+      <input aria-label="Chiều rộng crop tối thiểu (px)" max={2000} min={0} onChange={(event) => setMinWidth(Number(event.target.value))} title="Chỉ lấy biển có crop rộng từ chừng này pixel (0: lấy tất cả). Biển nhỏ hơn khoảng 51 px thì người cũng không đọc được." type="number" value={minWidth} />
       <button className="live-button primary" disabled={!camera} type="submit"><Icon name="file" size={14} />Tạo bộ mẫu</button>
       {error && <span className="live-error">{error}</span>}
     </form>

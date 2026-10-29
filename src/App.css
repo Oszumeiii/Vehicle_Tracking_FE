@@ -416,7 +416,8 @@ button { cursor: pointer; }
 .result-card-meta { padding: 0 10px 9px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #78867d; font: 9px 'DM Mono', monospace; }
 .result-card-plate { padding: 2px 6px; color: #2f4a37; border: 1px solid #c9d6c4; border-radius: 3px; font-weight: 600; letter-spacing: .5px; }
 .near-match { padding: 2px 6px; color: #8a6420; background: #fbf3df; border-radius: 3px; }
-.frame-image { position: relative; aspect-ratio: 16 / 10; background: #e7ebe6; }
+/* overflow: the plate box's spotlight shadow must stay inside its own frame. */
+.frame-image { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: #e7ebe6; }
 .result-card .frame-image img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: fill; }
 .plate-box { position: absolute; border: 2px solid #c9e56c; border-radius: 2px; box-shadow: 0 0 0 1px rgba(20,32,25,.75), 0 0 0 9999px rgba(20,32,25,.18); pointer-events: none; }
 
@@ -487,7 +488,8 @@ img.live-player { object-fit: contain; }
 .live-muted { margin: 6px 0; color: #7f8b83; font-size: 10px; line-height: 1.5; }
 .live-error { color: #a04f3a; font-size: 10px; }
 .live-empty { margin: 8px 0; padding: 22px; text-align: center; color: #85918a; background: #f8faf6; border: 1px dashed #d6e0d3; border-radius: 4px; font-size: 11px; }
-.live-modal { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(18,28,22,.55); }
+/* Above the fixed header and side bar (Tailwind z-50), under the alert toasts. */
+.live-modal { position: fixed; z-index: 60; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(18,28,22,.55); }
 .live-modal-body { width: min(960px, 100%); max-height: 90vh; overflow: auto; padding: 16px; background: #fff; border-radius: 6px; }
 .live-modal-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .live-modal-heading strong { font: 600 18px "DM Mono", monospace; letter-spacing: 1px; }
@@ -506,7 +508,7 @@ img.live-player { object-fit: contain; }
 .live-watchlist ul { margin: 10px 0 0; padding: 0; display: grid; gap: 6px; list-style: none; }
 .live-watchlist li { display: flex; align-items: center; gap: 10px; padding: 7px 9px; background: #f8faf6; border: 1px solid #e6ece4; border-radius: 4px; font-size: 11px; }
 .live-watchlist li .live-link { margin-left: auto; }
-.live-alerts { position: fixed; z-index: 11; top: 18px; right: 18px; display: grid; gap: 8px; }
+.live-alerts { position: fixed; z-index: 61; top: 18px; right: 18px; display: grid; gap: 8px; }
 .live-alert { max-width: 360px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; color: #3d2a05; background: #fde9b8; border: 1px solid #e8b04a; border-radius: 5px; box-shadow: 0 8px 26px rgba(80,55,10,.2); font-size: 12px; animation: card-in .2s both; }
 @keyframes live-pulse { 50% { box-shadow: 0 0 0 6px rgba(79,174,108,.08); } }
 @media (max-width: 1000px) {

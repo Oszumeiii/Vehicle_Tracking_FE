@@ -4,10 +4,11 @@ import { request } from './client.js'
 
 export const listSets = async () => (await request('/api/v2/evaluation-sets')).items
 
-export const createSet = (name, cameraId, perBin) =>
+/** minCropWidth (px, optional) keeps only tracks whose plates are large enough for a person to read. */
+export const createSet = (name, cameraId, perBin, minCropWidth) =>
   request('/api/v2/evaluation-sets', {
     method: 'POST',
-    body: { name, stream_source_id: cameraId, per_bin: perBin },
+    body: { name, stream_source_id: cameraId, per_bin: perBin, ...(minCropWidth ? { min_crop_width: minCropWidth } : {}) },
   })
 
 export const deleteSet = (id) => request(`/api/v2/evaluation-sets/${id}`, { method: 'DELETE' })

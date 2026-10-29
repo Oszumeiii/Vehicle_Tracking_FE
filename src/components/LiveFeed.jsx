@@ -57,9 +57,9 @@ function TrackVideo({ track, onRecording }) {
           src={videoSrc(info.url)}
         />
       ) : (
-        <p className="live-muted">Video không còn lưu (bản ghi của camera chỉ giữ vài giờ; clip lâu dài chỉ có cho biển đọc rõ hoặc có cảnh báo).</p>
+        <p className="live-muted">{info.kind === 'none' ? 'Video không còn lưu (bản ghi của camera chỉ giữ vài giờ; clip lâu dài chỉ có cho biển đọc rõ hoặc có cảnh báo).' : 'Không tải được video.'}</p>
       )}
-      {onRecording && info.kind !== 'media' && (
+      {onRecording && info.kind !== 'media' && info.kind !== 'demo' && (
         <button className="live-button" onClick={() => onRecording(info.captured_from || track.capturedFrom)} type="button">
           <Icon name="video" size={14} />Mở trong bản ghi
         </button>

@@ -1,6 +1,4 @@
 import React, { useState } from 'react'
-import { TopNavBar } from '../components/layout/TopNavBar'
-import { SideNavBar } from '../components/layout/SideNavBar'
 import { SearchDisplaySettingsSection } from '../features/settings/components/SearchDisplaySettingsSection'
 import { StorageSettingsSection } from '../features/settings/components/StorageSettingsSection'
 import { AccountSettingsSection } from '../features/settings/components/AccountSettingsSection'
@@ -24,7 +22,7 @@ function getInitialSettings() {
 /**
  * Cài đặt hệ thống - VAIS-Forensic ALPR
  */
-export function SettingsPage({ onTabChange }) {
+export function SettingsPage() {
   const initial = getInitialSettings()
   const [topK, setTopK] = useState(() => initial.topK || '5')
   const [autoplayNext, setAutoplayNext] = useState(() => initial.autoplayNext ?? true)
@@ -55,17 +53,7 @@ export function SettingsPage({ onTabChange }) {
   }
 
   return (
-    <div className="h-full flex flex-col font-body-md text-on-surface bg-[#f8fafc] antialiased overflow-hidden">
-      <TopNavBar activeTab="settings" onTabChange={onTabChange} />
-
-      <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        <SideNavBar
-          activeSection="settings"
-          onSectionChange={onTabChange}
-          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
-        />
-
-        <main className="flex-1 overflow-y-auto bg-[#f8fafc]">
+    <div className="flex-1 min-h-0 overflow-y-auto bg-[#f8fafc] font-body-md text-on-surface">
           <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
             {saveSuccessNotice && (
               <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg flex items-center justify-between text-xs font-semibold animate-fadeIn select-none">
@@ -112,8 +100,6 @@ export function SettingsPage({ onTabChange }) {
               onReset={handleResetDefaults}
             />
           </div>
-        </main>
-      </div>
     </div>
   )
 }

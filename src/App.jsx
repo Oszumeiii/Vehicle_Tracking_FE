@@ -1,59 +1,11 @@
-import React, { useState } from 'react'
+import React from 'react'
+import { RouterProvider } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './features/auth/context/AuthProvider'
-import { useAuth } from './features/auth/hooks/useAuth'
-import { LoginPage } from './pages/LoginPage'
-import { LiveTrackingPage } from './pages/LiveTrackingPage'
-import { ReportsPage } from './pages/ReportsPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { VehiclesPage } from './pages/VehiclesPage'
-import { LiveToolsPage } from './pages/LiveToolsPage'
+import { queryClient } from './app/queryClient'
+import { router } from './app/router'
+import { ToastProvider } from './ui'
 import './App.css'
-
-/**
- * Root Navigation & View Controller
- */
-function MainContent() {
-  const { isAuthenticated } = useAuth()
-  const [currentTab, setCurrentTab] = useState('dashboard')
-  const [videoSession, setVideoSession] = useState(null)
-
-  const handleLoginSuccess = () => {
-    setCurrentTab('dashboard')
-  }
-
-  const handleSwitchTab = (tab, sessionData = null) => {
-    if (sessionData) {
-      setVideoSession({
-        ...sessionData,
-        _sessionId: Date.now(),
-      })
-    }
-    setCurrentTab(tab)
-  }
-
-  // If user is not authenticated, strictly show Login Page
-  if (!isAuthenticated) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />
-  }
-
-  return (
-    <div className="relative min-h-screen">
-      {currentTab === 'dashboard' && (
-        <LiveTrackingPage
-          onTabChange={handleSwitchTab}
-          initialSession={videoSession}
-          onSessionConsumed={() => setVideoSession(null)}
-        />
-      )}
-      {currentTab === 'vehicles' && <VehiclesPage onTabChange={handleSwitchTab} />}
-      {currentTab === 'reports' && <ReportsPage onTabChange={handleSwitchTab} />}
-      {currentTab === 'settings' && <SettingsPage onTabChange={handleSwitchTab} />}
-      {(currentTab === 'live' || currentTab === 'labeling') && (
-        <LiveToolsPage key={currentTab} mode={currentTab} onTabChange={handleSwitchTab} />
-      )}
-    </div>
-  )
-}
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -97,9 +49,13 @@ class ErrorBoundary extends React.Component {
 export function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <MainContent />
-      </AuthProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </AuthProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   )
 }

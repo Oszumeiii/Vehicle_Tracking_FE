@@ -1,109 +1,74 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { MaterialIcon } from '../common/MaterialIcon'
 import { useAuth } from '../../features/auth/hooks/useAuth'
+import { http } from '../../lib/http'
+
+function BackendStatus() {
+  const { isSuccess, isError } = useQuery({
+    queryKey: ['health'],
+    queryFn: () => http('/health/ready'),
+    refetchInterval: 30_000,
+    retry: false,
+  })
+  const label = isSuccess ? 'Backend sẵn sàng' : isError ? 'Mất kết nối backend' : 'Đang kiểm tra backend'
+  const color = isSuccess ? 'bg-emerald-500' : isError ? 'bg-red-500' : 'bg-amber-400'
+  return (
+    <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-secondary" title={label}>
+      <span className={`w-2 h-2 rounded-full ${color}`} />
+      <span className="hidden lg:inline">{label}</span>
+    </span>
+  )
+}
 
 /**
- * Top Navigation Bar - Shared Enterprise Component
+ * Top bar of the app shell: brand, backend status and the signed-in user.
  */
-export function TopNavBar({ activeTab = 'dashboard', onTabChange }) {
+export function TopNavBar({ onToggleMenu }) {
   const { user, logout } = useAuth()
 
   const displayName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'Người dùng'
   const displayRole = user?.role === 'admin' ? 'Quản trị viên' : 'Thành viên'
 
   return (
-    <header className="flex justify-between items-center w-full px-5 h-14 bg-white border-b border-slate-200 fixed top-0 z-50 shrink-0 select-none">
-      {/* Brand, Global Search & Navigation Links */}
-      <div className="flex items-center gap-6">
-        <div
-          className="flex items-center gap-2 cursor-pointer"
-          onClick={() => onTabChange && onTabChange('dashboard')}
+    <header className="flex justify-between items-center w-full px-4 md:px-5 h-14 bg-white border-b border-slate-200 fixed top-0 z-40 select-none">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onToggleMenu}
+          aria-label="Mở menu điều hướng"
+          className="md:hidden p-1.5 rounded-lg text-secondary hover:bg-slate-100 cursor-pointer"
         >
+          <MaterialIcon name="menu" className="text-[22px]" />
+        </button>
+        <Link to="/search" className="flex items-center gap-2">
           <MaterialIcon name="policy" className="text-primary text-[22px]" />
           <span className="font-headline-md text-headline-md font-bold tracking-tight text-on-surface uppercase">
             Vehicle Tracking ALPR
           </span>
-        </div>
-
-        {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-5 ml-4">
-          <button
-            type="button"
-            onClick={() => onTabChange && onTabChange('dashboard')}
-            className={`pb-1 font-label-md text-label-md transition-colors cursor-pointer ${
-              activeTab === 'dashboard'
-                ? 'border-b-2 border-primary text-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Bàn làm việc
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTabChange && onTabChange('vehicles')}
-            className={`pb-1 font-label-md text-label-md transition-colors cursor-pointer ${
-              activeTab === 'vehicles'
-                ? 'border-b-2 border-primary text-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Danh sách phương tiện
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTabChange && onTabChange('reports')}
-            className={`pb-1 font-label-md text-label-md transition-colors cursor-pointer ${
-              activeTab === 'reports'
-                ? 'border-b-2 border-primary text-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Lịch sử &amp; Báo cáo
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTabChange && onTabChange('settings')}
-            className={`pb-1 font-label-md text-label-md transition-colors cursor-pointer ${
-              activeTab === 'settings'
-                ? 'border-b-2 border-primary text-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Cài đặt hệ thống
-          </button>
-        </nav>
+        </Link>
       </div>
 
-      {/* Actions & Member Profile */}
-      <div className="flex items-center gap-3">
-        <select aria-label="Điều hướng" className="max-w-32 border rounded px-2 py-1 text-sm" value={activeTab} onChange={(event) => onTabChange?.(event.target.value)}>
-          <option value="dashboard">Bàn làm việc</option>
-          <option value="live">Camera live</option>
-          <option value="labeling">Gán nhãn</option>
-          <option value="vehicles">Phương tiện</option>
-          <option value="reports">Báo cáo</option>
-          <option value="settings">Cài đặt</option>
-        </select>
-        {/* Member Profile Section */}
-        <div
-          onClick={logout}
-          title="Nhấp để đăng xuất khỏi hệ thống"
-          className="flex items-center gap-2.5 border-l border-slate-200 pl-2.5 cursor-pointer group"
-        >
-          <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center overflow-hidden shrink-0 font-bold text-sm">
+      <div className="flex items-center gap-4">
+        <BackendStatus />
+        <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3">
+          <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-sm">
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="hidden sm:flex flex-col text-left">
-            <span className="font-label-sm text-label-sm font-semibold text-on-surface leading-none group-hover:text-primary transition-colors">
-              {displayName}
-            </span>
-            <span className="font-mono text-[11px] text-secondary">
-              {displayRole} • Đăng xuất
-            </span>
+            <span className="font-label-sm text-label-sm font-semibold text-on-surface leading-none">{displayName}</span>
+            <span className="font-mono text-[11px] text-secondary">{displayRole}</span>
           </div>
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Đăng xuất"
+            title="Đăng xuất"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+          >
+            <MaterialIcon name="logout" className="text-[20px]" />
+          </button>
         </div>
       </div>
     </header>

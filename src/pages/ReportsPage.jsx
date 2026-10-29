@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { TopNavBar } from '../components/layout/TopNavBar'
-import { SideNavBar } from '../components/layout/SideNavBar'
+import { useTabNavigate } from '../app/useTabNavigate'
 import { ReportsHeaderBanner } from '../features/reports/components/ReportsHeaderBanner'
 import { ReportsFilterToolbar } from '../features/reports/components/ReportsFilterToolbar'
 import { ReportsTable } from '../features/reports/components/ReportsTable'
@@ -10,7 +9,8 @@ import { reportService } from '../features/reports/services/reportService'
 /**
  * Forensic Evidence History & Case Reports Page (VAIS-Forensic ALPR)
  */
-export function ReportsPage({ onTabChange }) {
+export function ReportsPage() {
+  const onTabChange = useTabNavigate()
   const [casesList, setCasesList] = useState([])
   const [selectedCase, setSelectedCase] = useState(null)
   const [isInspectorOpen, setIsInspectorOpen] = useState(true)
@@ -81,17 +81,7 @@ export function ReportsPage({ onTabChange }) {
   const pendingCount = casesList.filter((c) => c.status === 'pending').length
 
   return (
-    <div className="h-full flex flex-col font-body-md text-body-md text-on-surface bg-background antialiased selection:bg-primary selection:text-on-primary overflow-x-hidden">
-      <TopNavBar activeTab="reports" onTabChange={onTabChange} />
-
-      <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        <SideNavBar
-          activeSection="reports"
-          onSectionChange={onTabChange}
-          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
-        />
-
-        <main className="flex-1 flex flex-col p-space-lg overflow-y-auto bg-surface-container-low/30">
+    <div className="flex-1 min-h-0 flex flex-col p-space-lg overflow-y-auto bg-surface-container-low/30 font-body-md text-body-md text-on-surface">
           <ReportsHeaderBanner
             totalCases={casesList.length}
             verifiedCount={verifiedCount}
@@ -151,8 +141,6 @@ export function ReportsPage({ onTabChange }) {
               />
             )}
           </div>
-        </main>
-      </div>
     </div>
   )
 }

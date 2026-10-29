@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
+import { ProcessingStatus } from './ProcessingStatus'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { downloadPlateImage } from '../../../services/apiClient'
 
@@ -160,85 +161,7 @@ export function ForensicVideoStage({
     }
   }
 
-  // 1. Processing HUD
-  if (isProcessing) {
-    const stageMap = {
-      downloading: {
-        percent: 15,
-        label: 'Tải media từ kho lưu trữ...',
-        detail: 'Đang trích xuất file video từ lưu trữ an toàn để đưa vào bộ giải mã phần cứng.',
-      },
-      detection_tracking: {
-        percent: 45,
-        label: 'Nhận diện & Bám vết (YOLO11l + BoT-SORT)...',
-        detail: 'Hệ thống đang quét từng khung hình, phát hiện biển số và gom vết phương tiện.',
-      },
-      feature_fusion: {
-        percent: 75,
-        label: 'Trích xuất đặc trưng & Tổng hợp 5 góc nhìn...',
-        detail: 'Lọc 5 ảnh rõ nét nhất theo độ sắc nét, góc nghiêng và biên độ.',
-      },
-      recognition_ocr: {
-        percent: 90,
-        label: 'Nhận diện ký tự OCR (SE-ResNet34-C Joint CTC)...',
-        detail: 'Mô hình liên kết 5 khung hình đang giải mã chuỗi ký tự biển kiểm soát.',
-      },
-      complete: {
-        percent: 100,
-        label: 'Hoàn tất phân tích!',
-        detail: 'Dữ liệu biển số, tọa độ và bằng chứng đã sẵn sàng.',
-      },
-    }
-
-    const currentStageKey = jobStatus?.stage || 'detection_tracking'
-    const info = stageMap[currentStageKey] || {
-      percent: 30,
-      label: 'Đang xử lý phân tích AI...',
-      detail: 'Hệ thống nhận diện đang vận hành trên máy chủ.',
-    }
-
-    return (
-      <div className="relative flex-1 bg-slate-950 flex flex-col items-center justify-center p-8 select-none overflow-hidden">
-        <div className="relative flex items-center justify-center mb-6">
-          <div className="w-24 h-24 rounded-full border-4 border-blue-500/20 border-t-blue-500 animate-spin" />
-          <MaterialIcon name="document_scanner" className="text-4xl text-blue-400 absolute" />
-        </div>
-
-        <h3 className="font-headline-sm text-lg font-bold text-white tracking-wide">
-          {info.label}
-        </h3>
-
-        <p className="text-slate-400 text-sm mt-2 max-w-lg text-center leading-relaxed">
-          {info.detail}
-        </p>
-
-        {/* Dynamic Progress Bar */}
-        <div className="w-full max-w-md mt-6">
-          <div className="flex justify-between items-center text-xs text-slate-400 font-mono mb-2">
-            <span>Tiến độ nhận diện:</span>
-            <span className="text-blue-400 font-bold text-sm">{info.percent}%</span>
-          </div>
-          <div className="w-full h-3 bg-slate-900 border border-slate-800 rounded-full overflow-hidden p-0.5 shadow-inner">
-            <div
-              className="h-full bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-400 rounded-full transition-all duration-700 ease-out shadow-lg shadow-blue-500/50"
-              style={{ width: `${info.percent}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Telemetry Stage Chips */}
-        <div className="mt-5 flex items-center gap-2 flex-wrap justify-center text-xs font-mono">
-          <span className="px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
-            Giai đoạn: <strong className="text-cyan-400">{jobStatus?.stage || 'queued'}</strong>
-          </span>
-          <span className="px-3 py-1 rounded-full bg-blue-900/30 border border-blue-700/40 text-blue-300 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping" />
-            Trạng thái: <strong>{jobStatus?.status === 'running' ? 'Running' : 'Queued'}</strong>
-          </span>
-        </div>
-      </div>
-    )
-  }
+  if (isProcessing) return <ProcessingStatus job={jobStatus} />
 
   // 2. Empty State (No video or segment selected yet)
   if (!activeSegment && !videoUrl) {
@@ -269,7 +192,7 @@ export function ForensicVideoStage({
   const isVideoMode = viewMode === 'video' && Boolean(videoUrl)
 
   return (
-    <div className="relative flex-1 bg-black flex items-center justify-center overflow-hidden select-none group">
+    <div className="video-stage relative flex-1 bg-black flex items-center justify-center overflow-hidden select-none group">
       {/* A. HTML5 Video Player */}
       {isVideoMode ? (
         <div className="relative w-full h-full flex items-center justify-center bg-black">
@@ -496,8 +419,8 @@ export function ForensicVideoStage({
       )}
 
       {/* Top Status Bar HUD on Video */}
-      <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-20">
-        <div className="flex items-center gap-2 bg-[#0F172A]/85 backdrop-blur-sm text-white px-3 py-1.5 rounded-lg border border-slate-700/60 shadow">
+      <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-20">
+        <div className="hidden sm:flex items-center gap-2 bg-[#0F172A]/85 backdrop-blur-sm text-white px-3 py-1.5 rounded-lg border border-slate-700/60 shadow">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="font-mono text-xs font-semibold">
             {activeSegment?.title || 'Phát lại video giám sát'}
@@ -520,7 +443,7 @@ export function ForensicVideoStage({
         </div>
 
         {/* Video Rapid Actions: Mode Switchers & Spotlight Controls */}
-        <div className="flex items-center gap-1.5 pointer-events-auto">
+        <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
           {/* Mode Switcher Buttons */}
           <div className="flex items-center gap-1 bg-[#0F172A]/90 p-0.5 rounded-lg border border-slate-700/80 shadow">
             {videoUrl && (
@@ -661,7 +584,7 @@ export function ForensicVideoStage({
             setViewMode('scene')
             setZoomLevel('fit')
           }}
-          className="absolute bottom-12 right-4 bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-emerald-500 rounded-lg p-2 shadow-xl flex flex-col items-center gap-1 cursor-pointer transition-all hover:scale-105 z-20 group"
+          className="hidden sm:flex absolute bottom-12 right-4 bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-emerald-500 rounded-lg p-2 shadow-xl flex-col items-center gap-1 cursor-pointer transition-all hover:scale-105 z-20 group"
           title="Nhấp để xem ảnh toàn cảnh lúc cắt biển số"
         >
           <div className="flex items-center justify-between w-full text-[10px] text-slate-400 font-mono">

@@ -12,7 +12,7 @@ export function SearchDisplaySettingsSection({
 }) {
   const topKOptions = [
     { value: '3', label: 'Top 3' },
-    { value: '5', label: 'Top 5 (Đang chọn)' },
+    { value: '5', label: 'Top 5' },
     { value: '10', label: 'Top 10' },
   ]
 
@@ -87,7 +87,7 @@ export function SearchDisplaySettingsSection({
               onChange={(e) => onAutoplayNextChange && onAutoplayNextChange(e.target.checked)}
               className="sr-only peer"
             />
-            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563eb]" />
+            <div className="w-11 h-6 bg-slate-200 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 peer-focus-visible:ring-offset-2 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563eb]" />
           </label>
         </div>
       </div>

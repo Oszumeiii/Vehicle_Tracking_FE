@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../../ui'
+import { CONFIDENCE_STATUS } from '../../../lib/labels'
 import React from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { downloadPlateImage } from '../../../services/apiClient'
@@ -14,7 +16,7 @@ export function SegmentCardsList({
   onEditPlate,
 }) {
   return (
-    <section className="lg:w-[35%] w-full flex flex-col bg-background h-full overflow-hidden select-none">
+    <section className="tracking-results lg:w-[35%] w-full flex flex-col bg-background h-full overflow-hidden select-none">
       {/* List Header */}
       <div className="px-space-md py-space-md bg-surface-container-lowest border-b border-outline-variant flex items-center justify-between shrink-0">
         <div className="flex items-center gap-space-sm">
@@ -158,6 +160,7 @@ export function SegmentCardsList({
                     </span>
                   </div>
 
+                  {seg.confidenceStatus && <div className="flex flex-wrap items-center justify-between gap-2 text-secondary"><span>Độ tin cậy OCR:</span><StatusBadge map={CONFIDENCE_STATUS} value={seg.confidenceStatus} /></div>}
                   {seg.formatValid !== undefined && (
                     <div className="flex items-center justify-between text-secondary">
                       <span className="font-label-sm text-label-sm">Định dạng biển số:</span>

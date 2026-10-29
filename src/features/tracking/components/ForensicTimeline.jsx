@@ -96,9 +96,9 @@ export function ForensicTimeline({
   const playheadPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0
 
   return (
-    <div className="bg-surface-container-lowest border-t border-outline-variant p-space-md flex flex-col gap-space-sm select-none">
+    <div className="tracking-timeline shrink-0 bg-surface-container-lowest border-t border-outline-variant p-space-md flex flex-col gap-space-sm select-none">
       {/* Timeline Header: Timecodes & Labels */}
-      <div className="flex items-center justify-between text-secondary font-mono text-code-sm">
+      <div className="flex flex-wrap gap-3 items-center justify-between text-secondary font-mono text-code-sm">
         {/* Left: Current Video Time vs Total */}
         <div className="flex items-center gap-space-sm">
           <span className="font-semibold text-primary">Toàn bộ video:</span>
@@ -107,12 +107,12 @@ export function ForensicTimeline({
           </span>
           <span className="text-slate-400">/</span>
           <span className="text-slate-600">
-            {duration > 0 ? formatTime(duration) : (activeSegment ? '00:00:30' : '--:--:--')}
+            {duration > 0 ? formatTime(duration) : '--:--:--'}
           </span>
         </div>
 
         {/* Center: Match Legend */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="flex items-center gap-1 text-[11px]">
             <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />
             Khớp cao (&gt;90%)

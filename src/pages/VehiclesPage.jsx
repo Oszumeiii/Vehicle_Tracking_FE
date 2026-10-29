@@ -1,44 +1,38 @@
+import { Badge, ErrorState } from '../ui'
 import React, { useState, useEffect } from 'react'
-import { TopNavBar } from '../components/layout/TopNavBar'
-import { SideNavBar } from '../components/layout/SideNavBar'
+import { useTabNavigate } from '../app/useTabNavigate'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 import { reportService } from '../features/reports/services/reportService'
 import { downloadPlateImage } from '../services/apiClient'
 
-export function VehiclesPage({ onTabChange }) {
+export function VehiclesPage() {
+  const onTabChange = useTabNavigate()
   const [vehicles, setVehicles] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     let isMounted = true
     const timer = setTimeout(() => {
       setLoading(true)
-      reportService.getCases({ search: searchQuery }).then((data) => {
+      setError(null)
+      reportService.getCases({ search: searchQuery, limit: 100 }).then((data) => {
         if (isMounted) {
           setVehicles(data || [])
           setLoading(false)
         }
-      })
+      }).catch((err) => { if (isMounted) { setError(err); setLoading(false) } })
     }, 150)
     return () => {
       isMounted = false
       clearTimeout(timer)
     }
-  }, [searchQuery])
+  }, [searchQuery, retry])
 
   return (
-    <div className="h-full flex flex-col font-body-md text-on-surface bg-[#f8fafc] antialiased overflow-hidden">
-      <TopNavBar activeTab="vehicles" onTabChange={onTabChange} />
-
-      <div className="pt-14 flex flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
-        <SideNavBar
-          activeSection="vehicles"
-          onSectionChange={onTabChange}
-          onOpenNewCase={() => onTabChange && onTabChange('dashboard')}
-        />
-
-        <main className="flex-1 flex flex-col p-6 overflow-y-auto">
+    <div className="flex-1 min-h-0 flex flex-col p-6 overflow-y-auto bg-[#f8fafc] font-body-md text-on-surface">
           {/* Header */}
           <div className="mb-6 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -53,7 +47,7 @@ export function VehiclesPage({ onTabChange }) {
 
             <div className="flex items-center gap-3">
               <span className="text-xs font-mono bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-200 font-semibold">
-                Tổng cộng: {vehicles.length} phương tiện
+                Đã tải: {vehicles.length} lượt xuất hiện (tối đa 100)
               </span>
             </div>
           </div>
@@ -96,7 +90,7 @@ export function VehiclesPage({ onTabChange }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {loading ? (
+                  {error ? <tr><td colSpan="6"><ErrorState error={error} onRetry={() => setRetry((value) => value + 1)} /></td></tr> : loading ? (
                     <tr>
                       <td colSpan="6" className="py-12 text-center text-slate-400">
                         <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
@@ -148,22 +142,7 @@ export function VehiclesPage({ onTabChange }) {
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                              v.machineStatus === 'readable'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : v.machineStatus === 'ambiguous'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                v.machineStatus === 'readable' ? 'bg-emerald-500' : 'bg-amber-500'
-                              }`}
-                            />
-                            {v.machineStatusLabel || 'Đã nhận diện'}
-                          </span>
+                          <div className="space-y-1"><p>{v.machineStatusLabel}</p><Badge tone={v.confidenceTone}>{v.confidenceStatus ? v.confidenceLabel : 'Chưa có đánh giá tin cậy'}</Badge></div>
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-2">
@@ -209,8 +188,6 @@ export function VehiclesPage({ onTabChange }) {
               <span>Cơ sở dữ liệu PostgreSQL ALPR</span>
             </div>
           </div>
-        </main>
-      </div>
     </div>
   )
 }

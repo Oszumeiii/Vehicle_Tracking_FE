@@ -1,3 +1,4 @@
+import { Badge, useToast } from '../../../ui'
 import React, { useState } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { reportService } from '../services/reportService'
@@ -13,6 +14,7 @@ export function ReportInspectorPane(props) {
 
 function InspectorContent({ caseData, onClose, onCaseUpdated, onOpenVideoSession }) {
 
+  const toast = useToast()
   const [isReviewing, setIsReviewing] = useState(false)
   const [showEditInput, setShowEditInput] = useState(false)
   const [correctedText, setCorrectedText] = useState(caseData.plate || '')
@@ -28,18 +30,18 @@ function InspectorContent({ caseData, onClose, onCaseUpdated, onOpenVideoSession
         note: reviewNote || undefined,
         expectedRevision: caseData.revision ?? 0,
       })
-      alert(`Đã lưu kết quả kiểm duyệt thành công!`)
+      toast.success('Đã lưu kết quả kiểm duyệt.')
       setShowEditInput(false)
       if (onCaseUpdated) onCaseUpdated()
     } catch (err) {
-      alert(err.message || 'Lỗi khi kiểm duyệt bản ghi.')
+      toast.error(err.message || 'Lỗi khi kiểm duyệt bản ghi.')
     } finally {
       setIsReviewing(false)
     }
   }
 
   return (
-    <div className="w-[420px] xl:w-[460px] bg-white border border-outline-variant rounded-xl flex flex-col shrink-0 overflow-hidden shadow-sm animate-fadeIn select-none">
+    <div className="report-inspector w-full xl:w-[380px] max-w-full bg-white border border-outline-variant rounded-xl flex flex-col shrink-0 overflow-hidden shadow-sm animate-fadeIn select-none">
       {/* Modal Header */}
       <div className="p-space-md border-b border-outline-variant bg-surface-bright flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -58,7 +60,7 @@ function InspectorContent({ caseData, onClose, onCaseUpdated, onOpenVideoSession
           <button
             type="button"
             onClick={onClose}
-            title="Đóng"
+            title="Đóng" aria-label="Đóng chi tiết"
             className="p-1 rounded text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer"
           >
             <MaterialIcon name="close" className="text-base" />
@@ -82,35 +84,39 @@ function InspectorContent({ caseData, onClose, onCaseUpdated, onOpenVideoSession
 
         {/* Case Summary */}
         <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs">
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500 font-medium">Xuất hiện trong video:</span>
             <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
               {caseData.videoTimeFormatted || '00:00:00'} ({caseData.videoTimeRange || `${caseData.startSeconds || 0}s`})
             </span>
           </div>
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500">Thời gian AI ghi nhận:</span>
             <span className="font-mono text-slate-700">{caseData.timestampFormatted}</span>
           </div>
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500">Biển kiểm soát:</span>
             <span className="font-mono font-bold text-blue-700 bg-white px-2 py-0.5 rounded border border-slate-200 tracking-wider">
               {caseData.plate}
             </span>
           </div>
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500">Trạng thái máy đọc:</span>
             <span className="font-mono font-semibold text-slate-800">
               {caseData.machineStatusLabel || 'Chờ OCR'}
             </span>
           </div>
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
+            <span className="text-slate-500">Độ tin cậy OCR:</span>
+            <Badge tone={caseData.confidenceTone}>{caseData.confidenceStatus ? caseData.confidenceLabel : 'Chưa có đánh giá'}</Badge>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500">Mô hình nhận diện:</span>
             <span className="font-mono font-medium text-slate-700">
               {caseData.recognitionMethod || 'Joint 5-Frame CTC'}
             </span>
           </div>
-          <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <span className="text-slate-500">Trạng thái duyệt:</span>
             <span
               className={`font-semibold px-2 py-0.5 rounded text-[11px] ${

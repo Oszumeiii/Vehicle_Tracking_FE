@@ -1,4 +1,5 @@
 import { ApiError, request } from './client.js'
+import { CONFIDENCE_STATUS } from '../lib/labels.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
 
@@ -16,11 +17,7 @@ export const sessionLabels = {
   interrupted: 'Bị gián đoạn',
 }
 
-export const confidenceLabels = {
-  readable: 'Đọc rõ',
-  low_confidence: 'Tin cậy thấp',
-  unreadable: 'Không đọc được',
-}
+export const confidenceLabels = Object.fromEntries(Object.entries(CONFIDENCE_STATUS).map(([key, value]) => [key, value.label]))
 
 export const listCameras = async () => (await request('/api/v2/stream-sources?limit=200')).items
 

@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { mediaService } from '../services/mediaService'
+import { useModalDialog } from '../../../ui/useModalDialog'
 
 export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
+  const dialogRef = useModalDialog(isOpen)
   const [mediaList, setMediaList] = useState([])
   const [loading, setLoading] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
@@ -44,7 +46,7 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 select-none animate-fadeIn">
+    <dialog ref={dialogRef} aria-label="Thư viện video và ảnh" onCancel={(event) => { event.preventDefault(); onClose() }} className="ui-dialog w-[calc(100%-2rem)] max-w-2xl p-0 border-0 rounded-2xl bg-transparent">
       <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[85vh] border border-slate-200">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -54,17 +56,18 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Thư Viện Nguồn Video / Ảnh (Media Assets)
+                Thư viện video &amp; ảnh
               </h2>
               <p className="text-xs text-slate-500">
-                Chọn video đã lưu trữ trên máy chủ NestJS để phân tích nhận diện
+                Chọn tệp đã lưu để phân tích nhận diện.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+            aria-label="Đóng thư viện"
+            className="min-w-11 min-h-11 p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
           >
             <MaterialIcon name="close" className="text-lg" />
           </button>
@@ -72,9 +75,10 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
 
         {/* Error message */}
         {errorMsg && (
-          <div className="mx-5 mt-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-xs flex items-center gap-2">
+          <div role="alert" className="mx-5 mt-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm flex flex-wrap items-center gap-2">
             <MaterialIcon name="error" className="text-sm" />
             <span>{errorMsg}</span>
+            <button type="button" onClick={fetchMedia} disabled={loading} className="min-h-11 underline font-semibold">Thử lại</button>
           </div>
         )}
 
@@ -85,7 +89,7 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
               <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
               <p className="text-xs">Đang tải danh sách video &amp; ảnh...</p>
             </div>
-          ) : mediaList.length === 0 ? (
+          ) : errorMsg ? null : mediaList.length === 0 ? (
             <div className="py-16 text-center text-slate-400">
               <MaterialIcon name="video_file" className="text-4xl text-slate-300 block mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-600">Thư viện trống</p>
@@ -99,13 +103,9 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
               return (
                 <div
                   key={item.id}
-                  onClick={() => {
-                    onSelectMedia(item)
-                    onClose()
-                  }}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/30 transition-all cursor-pointer flex items-center justify-between gap-4 group"
+                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/30 transition-colors flex flex-wrap items-center justify-between gap-3 group"
                 >
-                  <div className="flex items-center gap-3 overflow-hidden">
+                  <button type="button" onClick={() => { onSelectMedia(item); onClose() }} title={item.original_name} className="flex flex-1 min-w-0 basis-full sm:basis-auto items-center gap-3 overflow-hidden text-left min-h-11">
                     <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 shrink-0 group-hover:bg-blue-100 group-hover:text-blue-700 transition-colors">
                       <MaterialIcon
                         name={item.media_type === 'video' ? 'videocam' : 'image'}
@@ -113,10 +113,10 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
                       />
                     </div>
                     <div className="overflow-hidden">
-                      <h4 className="text-xs font-bold text-slate-900 truncate">
+                      <span className="block text-sm font-bold text-slate-900 truncate">
                         {item.original_name}
-                      </h4>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono mt-0.5">
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 font-mono mt-0.5">
                         <span className="uppercase font-semibold text-blue-700">
                           {item.media_type}
                         </span>
@@ -136,9 +136,9 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -151,7 +151,8 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => mediaService.downloadMedia(item.id, item.original_name)}
+                      onClick={() => mediaService.downloadMedia(item.id, item.original_name).catch((error) => setErrorMsg(error.message || 'Không tải được tệp. Vui lòng thử lại.'))}
+                      aria-label={`Tải về ${item.original_name}`}
                       className="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer flex items-center gap-1 text-xs px-2"
                       title="Tải tệp media này về máy"
                     >
@@ -164,6 +165,7 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
                       onClick={(e) => handleDelete(item.id, e)}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
                       title="Xóa tệp media"
+                      aria-label={`Xóa ${item.original_name}`}
                     >
                       <MaterialIcon
                         name={deletingId === item.id ? 'progress_activity' : 'delete'}
@@ -177,7 +179,7 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 

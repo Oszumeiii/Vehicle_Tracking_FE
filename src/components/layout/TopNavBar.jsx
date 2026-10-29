@@ -33,7 +33,7 @@ export function TopNavBar({ onToggleMenu, menuOpen }) {
 
   return (
     <header className="flex justify-between items-center w-full px-4 md:px-5 h-14 bg-white border-b border-slate-200 fixed top-0 z-40 select-none">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
           onClick={onToggleMenu}
@@ -42,22 +42,23 @@ export function TopNavBar({ onToggleMenu, menuOpen }) {
         >
           <MaterialIcon name="menu" className="text-[22px]" />
         </button>
-        <Link to="/search" className="flex items-center gap-2">
+        <Link to="/search" className="flex items-center gap-2 min-w-0" aria-label="Vehicle Tracking ALPR — Tra cứu video">
           <MaterialIcon name="policy" className="text-primary text-[22px]" />
-          <span className="font-headline-md text-headline-md font-bold tracking-tight text-on-surface uppercase">
+          <span className="hidden sm:inline font-headline-md text-headline-md font-bold tracking-tight text-on-surface uppercase">
             Vehicle Tracking ALPR
           </span>
+          <span className="sm:hidden text-sm font-bold tracking-tight">Vehicle Tracking</span>
         </Link>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 md:gap-4 shrink-0">
         <BackendStatus />
         <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3">
           <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-sm">
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="hidden sm:flex flex-col text-left">
-            <span className="font-label-sm text-label-sm font-semibold text-on-surface leading-none">{displayName}</span>
+            <span title={displayName} className="max-w-40 truncate font-label-sm text-label-sm font-semibold text-on-surface leading-none">{displayName}</span>
             <span className="font-mono text-[11px] text-secondary">{displayRole}</span>
           </div>
           <button
@@ -65,7 +66,7 @@ export function TopNavBar({ onToggleMenu, menuOpen }) {
             onClick={logout}
             aria-label="Đăng xuất"
             title="Đăng xuất"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+            className="hidden sm:inline-flex min-w-11 min-h-11 items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
           >
             <MaterialIcon name="logout" className="text-[20px]" />
           </button>

@@ -42,21 +42,22 @@ export function SearchDisplaySettingsSection({
           <p className="font-body-sm text-body-sm text-slate-500 mb-3">
             Giới hạn số lượng phân đoạn xuất hiện rõ nét nhất được ưu tiên trích xuất vào bảng tổng hợp.
           </p>
-          <div className="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200">
+          <div role="group" aria-label="Số đoạn video mặc định" className="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200">
             {topKOptions.map((opt) => {
               const isSelected = String(topK) === opt.value
               return (
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onTopKChange(opt.value)}
-                  className={`px-4 py-1.5 font-label-md text-label-md rounded-md transition-all ${
+                  className={`min-h-11 px-4 py-1.5 text-sm whitespace-nowrap rounded-md transition-colors ${
                     isSelected
                       ? 'font-semibold bg-white text-[#2563eb] shadow-xs border border-slate-200/80'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {isSelected ? `${opt.label.split(' ')[0]} ${opt.label.split(' ')[1]} (Đang chọn)` : opt.label.replace(' (Đang chọn)', '')}
+                  {opt.label}
                 </button>
               )
             })}

@@ -48,13 +48,14 @@ export function SettingsPage() {
     <div className="flex-1 min-h-0 overflow-y-auto bg-[#f8fafc] font-body-md text-on-surface">
           <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
             {saveSuccessNotice && (
-              <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg flex items-center justify-between text-xs font-semibold animate-fadeIn select-none">
+              <div role="status" className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg flex items-center justify-between text-sm font-semibold animate-fadeIn">
                 <div className="flex items-center gap-2">
                   <MaterialIcon name="check_circle" className="text-emerald-600 text-base" />
                   <span>Đã lưu thiết lập trên trình duyệt này. Áp dụng khi mở trang tra cứu.</span>
                 </div>
                 <button
                   type="button"
+                  aria-label="Đóng thông báo đã lưu"
                   onClick={() => setSaveSuccessNotice(false)}
                   className="text-emerald-600 hover:text-emerald-800 cursor-pointer"
                 >
@@ -63,9 +64,9 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 select-none">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
               <div>
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Cấu Hình &amp; Thiết Lập Hệ Thống</h1>
+                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Cài đặt hệ thống</h1>
                 <p className="text-sm text-slate-500 mt-1">
                   Tùy chọn hiển thị trên trình duyệt này và thông tin tài khoản
                 </p>
@@ -77,9 +78,9 @@ export function SettingsPage() {
 
             <SearchDisplaySettingsSection
               topK={topK}
-              onTopKChange={setTopK}
+              onTopKChange={(value) => { setTopK(value); setSaveSuccessNotice(false) }}
               autoplayNext={autoplayNext}
-              onAutoplayNextChange={setAutoplayNext}
+              onAutoplayNextChange={(value) => { setAutoplayNext(value); setSaveSuccessNotice(false) }}
             />
 
             <StorageSettingsSection />

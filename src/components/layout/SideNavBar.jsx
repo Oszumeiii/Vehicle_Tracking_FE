@@ -48,10 +48,10 @@ export function SideNavBar({ open = false, onClose }) {
                 to={item.to}
                 onClick={onClose}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors font-label-md text-label-md ${
+                  `flex min-h-11 items-center gap-2.5 px-3 py-2 rounded-lg transition-colors text-sm border-l-4 ${
                     isActive
                       ? 'bg-blue-50 text-[#2563eb] border-l-4 border-[#2563eb] rounded-r-lg font-semibold'
-                      : 'text-secondary hover:bg-slate-50 hover:text-on-surface'
+                      : 'border-transparent text-secondary hover:bg-slate-50 hover:text-on-surface'
                   }`
                 }
               >

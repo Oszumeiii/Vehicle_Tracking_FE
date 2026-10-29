@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { jobService } from '../services/jobService'
+import { useModalDialog } from '../../../ui/useModalDialog'
 
 export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId }) {
+  const dialogRef = useModalDialog(isOpen)
   const [jobs, setJobs] = useState([])
   const [loading, setLoading] = useState(false)
   const [statusFilter, setStatusFilter] = useState('')
@@ -63,7 +65,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs select-none animate-fadeIn">
+    <dialog ref={dialogRef} aria-label="Nhật ký tác vụ" onCancel={(event) => { event.preventDefault(); onClose() }} className="ui-dialog job-dialog w-full max-w-xl p-0 border-0 bg-white">
       <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-slideInRight">
         {/* Drawer Header */}
         <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
@@ -73,25 +75,26 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Nhật Ký Tác Vụ Phân Tích (Jobs)
+                Nhật ký tác vụ
               </h2>
               <p className="text-xs text-slate-500">
-                Theo dõi tiến trình các tác vụ AI nhận diện trên NestJS &amp; Worker
+                Theo dõi tiến trình và mở lại kết quả phân tích.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+            aria-label="Đóng nhật ký tác vụ"
+            className="min-w-11 min-h-11 p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
           >
             <MaterialIcon name="close" className="text-lg" />
           </button>
         </div>
 
         {/* Filter Toolbar */}
-        <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
+        <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-500 font-medium">Lọc:</span>
             {[
               { id: '', label: 'Tất cả' },
@@ -103,6 +106,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
                 key={f.id}
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
+                aria-pressed={statusFilter === f.id}
                 className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                   statusFilter === f.id
                     ? 'bg-blue-600 text-white shadow-xs'
@@ -128,7 +132,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
 
         {/* Error banner */}
         {errorMsg && (
-          <div className="m-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-xs flex items-center gap-2">
+          <div role="alert" className="m-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm flex items-center gap-2">
             <MaterialIcon name="error" className="text-sm" />
             <span>{errorMsg}</span>
           </div>
@@ -141,7 +145,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
               <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
               <p className="text-xs">Đang tải danh sách tác vụ...</p>
             </div>
-          ) : jobs.length === 0 ? (
+          ) : errorMsg && jobs.length === 0 ? null : jobs.length === 0 ? (
             <div className="py-16 text-center text-slate-400">
               <MaterialIcon name="work_off" className="text-4xl text-slate-300 block mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-600">Không có tác vụ nào</p>
@@ -272,6 +276,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
                         onClick={(e) => handleDelete(job.id, e)}
                         className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition-colors"
                         title="Xóa tác vụ và bằng chứng"
+                        aria-label={`Xóa tác vụ ${job.id.substring(0, 8)}`}
                       >
                         <MaterialIcon
                           name={deletingId === job.id ? 'progress_activity' : 'delete'}
@@ -286,7 +291,7 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 

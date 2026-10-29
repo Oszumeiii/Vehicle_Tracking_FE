@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { useAuth } from '../hooks/useAuth'
 import { authService } from '../services/authService'
@@ -18,16 +18,24 @@ export function LoginForm({ onSuccess }) {
   // Status states: 'idle' | 'loading' | 'success' | 'error'
   const [status, setStatus] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const identifierRef = useRef(null)
+  const passwordRef = useRef(null)
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setErrorMessage('')
+    if (status === 'loading' || status === 'success') return
 
     // Client-side validation
     const { isValid, errors } = authService.validate(identifier, password)
+    setFieldErrors(errors)
     if (!isValid) {
       const firstError = Object.values(errors)[0]
       setErrorMessage(firstError)
+      if (errors.identifier) identifierRef.current?.focus()
+      else passwordRef.current?.focus()
       return
     }
 
@@ -91,6 +99,11 @@ export function LoginForm({ onSuccess }) {
           </span>
           <input
             id="investigator-id"
+            ref={identifierRef}
+            name="username"
+            spellCheck={false}
+            aria-invalid={Boolean(fieldErrors.identifier)}
+            aria-describedby={fieldErrors.identifier ? 'identifier-error' : undefined}
             type="email"
             required
             autoComplete="username"
@@ -101,6 +114,7 @@ export function LoginForm({ onSuccess }) {
             className="w-full h-10 pl-9 pr-3 text-slate-800 bg-surface-container-lowest border border-slate-300 rounded-lg text-body-md placeholder:text-outline focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
           />
         </div>
+        {fieldErrors.identifier && <p id="identifier-error" className="text-sm text-red-700">{fieldErrors.identifier}</p>}
       </div>
 
       {/* Field: Password */}
@@ -120,6 +134,10 @@ export function LoginForm({ onSuccess }) {
           </span>
           <input
             id="password"
+            ref={passwordRef}
+            name="password"
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? 'password-error' : undefined}
             type={showPassword ? 'text' : 'password'}
             required
             autoComplete="current-password"
@@ -135,6 +153,8 @@ export function LoginForm({ onSuccess }) {
             disabled={isLoading || isSuccess}
             className="absolute right-2.5 p-1 text-secondary hover:text-slate-900 rounded-md focus:outline-none transition-colors"
             title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            aria-pressed={showPassword}
           >
             <MaterialIcon 
               name={showPassword ? 'visibility_off' : 'visibility'} 
@@ -142,6 +162,7 @@ export function LoginForm({ onSuccess }) {
             />
           </button>
         </div>
+        {fieldErrors.password && <p id="password-error" className="text-sm text-red-700">{fieldErrors.password}</p>}
       </div>
 
       {/* Security Utilities Row: Remember Device & Forgot Password */}
@@ -158,17 +179,17 @@ export function LoginForm({ onSuccess }) {
             Ghi nhớ đăng nhập
           </span>
         </label>
-        <a
-          href="#forgot-password"
-          onClick={(e) => {
-            e.preventDefault()
-            alert('Vui lòng liên hệ Quản trị viên hệ thống để được cấp lại mật khẩu.')
-          }}
+        <button
+          type="button"
+          onClick={() => setShowPasswordHelp((visible) => !visible)}
+          aria-expanded={showPasswordHelp}
+          aria-controls="password-help"
           className="text-label-md font-medium text-blue-600 hover:text-blue-800 transition-colors whitespace-nowrap ml-2"
         >
           Quên mật khẩu?
-        </a>
+        </button>
       </div>
+      {showPasswordHelp && <p id="password-help" role="status" className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Liên hệ quản trị viên hệ thống để được cấp lại mật khẩu.</p>}
 
       {/* Primary Submit Action Button */}
       <div className="pt-2">

@@ -1,5 +1,5 @@
-import { ApiError, getToken, request } from './client.js'
-import { API_ORIGIN } from '../services/config.js'
+import { ApiError, request } from './client.js'
+import { tokenUrl } from '../lib/http.js'
 import { CONFIDENCE_STATUS } from '../lib/labels.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
@@ -50,7 +50,9 @@ export const deleteCamera = (id) => request(`/api/v2/stream-sources/${id}`, { me
 /** Latest keyframe of a camera as an object URL (caller revokes), or null before any track. */
 export async function cameraSnapshot(id) {
   try {
-    return URL.createObjectURL(await request(`/api/v2/stream-sources/${id}/snapshot`, { blob: true }))
+    // 204 (no frame yet) comes back as null.
+    const frame = await request(`/api/v2/stream-sources/${id}/snapshot`, { blob: true })
+    return frame ? URL.createObjectURL(frame) : null
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null
     throw error
@@ -102,7 +104,7 @@ export const resultDetail = (resultId) => request(`/api/v2/recognition-results/$
 export const videoInfo = (resultId) => request(`/api/v2/recognition-results/${resultId}/video-info`)
 
 /** A video URL usable in <video src>: it cannot send the Bearer header, so the token goes in the query. */
-export const videoSrc = (path) => `${API_ORIGIN}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(getToken() || '')}`
+export const videoSrc = tokenUrl
 
 export const recordingCoverage = async (cameraId) =>
   (await request(`/api/v2/stream-sources/${cameraId}/recording/coverage`)).items

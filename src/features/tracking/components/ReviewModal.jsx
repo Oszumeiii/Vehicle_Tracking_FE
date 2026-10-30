@@ -12,6 +12,7 @@ function ReviewForm({
   segment,
   onSaveReview,
   isSaving = false,
+  error = '',
 }) {
 
   const dialogRef = useModalDialog(true)
@@ -20,13 +21,15 @@ function ReviewForm({
     segment.hasRealPlate ? segment.plate : ''
   )
   const [note, setNote] = useState('')
+  const [textError, setTextError] = useState('')
 
   const handleSubmit = (e) => {
     e.preventDefault()
     if (action === 'correct' && !correctedText.trim()) {
-      alert('Vui lòng nhập biển số chính xác khi chọn hành động Sửa / Nhập biển số.')
+      setTextError('Vui lòng nhập biển số chính xác khi chọn hành động Sửa / Nhập biển số.')
       return
     }
+    setTextError('')
 
     onSaveReview({
       appearanceId: segment.rawId,
@@ -151,6 +154,10 @@ function ReviewForm({
               className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg outline-none focus:border-blue-500 focus:bg-white transition-all"
             />
           </div>
+
+          {(textError || error) && (
+            <p role="alert" className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">{textError || error}</p>
+          )}
 
           {/* Modal Actions */}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

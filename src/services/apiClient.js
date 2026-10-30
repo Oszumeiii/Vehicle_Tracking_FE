@@ -23,10 +23,7 @@ export async function fetchAuthenticatedBlob(url) {
 }
 
 export async function downloadPlateImage(imageUrl, plateText = 'bien_so') {
-  if (!imageUrl) {
-    alert('Không tìm thấy ảnh biển số để tải xuống.')
-    return
-  }
+  if (!imageUrl) return
   const cleanName = (plateText || 'plate').replace(/[^a-zA-Z0-9]/g, '_')
   const filename = `bien_so_${cleanName}.jpg`
   try {

@@ -1,5 +1,6 @@
 import { API_BASE_URL, API_ORIGIN } from '../services/config.js'
 import { clearSession, getSessionToken } from '../services/session.js'
+import { errorMessage } from './errorMessages.js'
 
 /**
  * The single HTTP client for Vehicle_Tracking_BE.
@@ -22,16 +23,6 @@ export function resolveUrl(path) {
 export function authHeader() {
   const token = getSessionToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
-function errorMessage(status, payload) {
-  const detail = payload?.detail ?? payload?.message
-  if (typeof detail === 'string') return detail
-  if (Array.isArray(detail)) return detail.map((item) => item?.message || String(item)).join('; ')
-  if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.'
-  if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu.'
-  return `Máy chủ trả về lỗi ${status}.`
 }
 
 /**

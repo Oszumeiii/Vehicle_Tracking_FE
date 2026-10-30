@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { jobService } from '../services/jobService'
 import { useModalDialog } from '../../../ui/useModalDialog'
+import { ConfirmDialog } from '../../../ui'
 
 export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId }) {
   const dialogRef = useModalDialog(isOpen)
@@ -11,6 +12,10 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
   const [deletingId, setDeletingId] = useState(null)
   const [exportingId, setExportingId] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
+  // Toasts would sit behind this modal dialog: errors of actions are shown inside it.
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [actionError, setActionError] = useState('')
 
   const fetchJobs = async () => {
     setLoading(true)
@@ -36,15 +41,21 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
     }
   }, [isOpen, statusFilter])
 
-  const handleDelete = async (jobId, e) => {
+  const handleDelete = (jobId, e) => {
     e.stopPropagation()
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa tác vụ ${jobId.substring(0, 8)}?`)) return
+    setDeleteError('')
+    setPendingDelete(jobId)
+  }
+
+  const confirmDelete = async () => {
+    const jobId = pendingDelete
     setDeletingId(jobId)
     try {
       await jobService.deleteJob(jobId)
       setJobs((prev) => prev.filter((j) => j.id !== jobId))
+      setPendingDelete(null)
     } catch (err) {
-      alert(err.message || 'Không thể xóa tác vụ.')
+      setDeleteError(err.message || 'Không thể xóa tác vụ.')
     } finally {
       setDeletingId(null)
     }
@@ -53,10 +64,11 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
   const handleExportCsv = async (jobId, e) => {
     e.stopPropagation()
     setExportingId(jobId)
+    setActionError('')
     try {
       await jobService.exportCsv(jobId)
     } catch (err) {
-      alert(err.message || 'Không thể xuất tệp CSV.')
+      setActionError(err.message || 'Không thể xuất tệp CSV.')
     } finally {
       setExportingId(null)
     }
@@ -131,10 +143,10 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
         </div>
 
         {/* Error banner */}
-        {errorMsg && (
+        {(actionError || errorMsg) && (
           <div role="alert" className="m-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm flex items-center gap-2">
             <MaterialIcon name="error" className="text-sm" />
-            <span>{errorMsg}</span>
+            <span>{actionError || errorMsg}</span>
           </div>
         )}
 
@@ -291,6 +303,16 @@ export function JobHistoryDrawer({ isOpen, onClose, onSelectJob, currentJobId })
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Xóa tác vụ"
+        message={deleteError || (pendingDelete ? `Xóa tác vụ ${pendingDelete.substring(0, 8)} cùng kết quả của nó?` : '')}
+        confirmLabel="Xóa"
+        danger
+        loading={Boolean(deletingId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </dialog>
   )
 }

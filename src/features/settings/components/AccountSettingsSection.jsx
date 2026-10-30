@@ -3,12 +3,14 @@ import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { authService } from '../../auth/services/authService'
 import { userService } from '../../users/services/userService'
+import { useToast } from '../../../ui'
 
 /**
  * Account Settings & Internal Account Registration / Management Section
  */
 export function AccountSettingsSection({ onPasswordChange }) {
   const { user } = useAuth()
+  const toast = useToast()
   const isAdmin = user?.role === 'admin'
 
   // Registration Form States
@@ -138,7 +140,7 @@ export function AccountSettingsSection({ onPasswordChange }) {
 
   const handleToggleActive = async (u) => {
     if (u.id === user?.id) {
-      alert('Không thể tự khóa tài khoản của chính mình.')
+      toast.info('Không thể tự khóa tài khoản của chính mình.')
       return
     }
     setPatchingId(u.id)
@@ -148,7 +150,7 @@ export function AccountSettingsSection({ onPasswordChange }) {
         prev.map((item) => (item.id === u.id ? { ...item, is_active: !item.is_active } : item))
       )
     } catch (err) {
-      alert(err.message || 'Không thể cập nhật trạng thái người dùng.')
+      toast.error(err.message || 'Không thể cập nhật trạng thái người dùng.')
     } finally {
       setPatchingId(null)
     }
@@ -156,7 +158,7 @@ export function AccountSettingsSection({ onPasswordChange }) {
 
   const handleChangeRole = async (u) => {
     if (u.id === user?.id) {
-      alert('Không thể tự thay đổi vai trò của chính mình.')
+      toast.info('Không thể tự thay đổi vai trò của chính mình.')
       return
     }
     const targetRole = u.role === 'admin' ? 'user' : 'admin'
@@ -167,7 +169,7 @@ export function AccountSettingsSection({ onPasswordChange }) {
         prev.map((item) => (item.id === u.id ? { ...item, role: targetRole } : item))
       )
     } catch (err) {
-      alert(err.message || 'Không thể đổi vai trò.')
+      toast.error(err.message || 'Không thể đổi vai trò.')
     } finally {
       setPatchingId(null)
     }

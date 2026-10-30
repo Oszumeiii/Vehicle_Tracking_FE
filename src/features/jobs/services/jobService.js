@@ -1,4 +1,5 @@
-import { apiRequest, API_BASE_URL, getAuthHeader } from '../../../services/apiClient'
+import { apiRequest } from '../../../services/apiClient'
+import { downloadFile } from '../../../lib/http.js'
 
 export const jobService = {
   /**
@@ -57,21 +58,7 @@ export const jobService = {
    * Export job results to CSV
    */
   async exportCsv(jobId) {
-    const res = await fetch(`${API_BASE_URL}/recognition-jobs/${jobId}/export?format=csv`, {
-      headers: getAuthHeader(),
-    })
-    if (!res.ok) {
-      throw new Error('Không thể tải tệp CSV xuất bản ghi.')
-    }
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `recognition-job-${jobId}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    await downloadFile(`/recognition-jobs/${jobId}/export?format=csv`, `recognition-job-${jobId}.csv`)
   },
 }
 

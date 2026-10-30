@@ -1,7 +1,5 @@
-import { http } from '../../../lib/http.js'
+import { http, tokenUrl } from '../../../lib/http.js'
 import { describe, MACHINE_STATUS, CONFIDENCE_STATUS, REVIEW_STATUS } from '../../../lib/labels.js'
-import { API_BASE_URL, API_ORIGIN } from '../../../services/config.js'
-import { getAuthToken, getAuthHeader } from '../../../services/apiClient.js'
 
 export const reportService = {
   /**
@@ -19,7 +17,6 @@ export const reportService = {
     if (status !== 'all') params.set('review_status', status === 'verified' ? 'confirmed' : status)
     const data = await http(`/recognition-results?${params}`, { signal })
     const appearances = data.items || []
-    const token = getAuthToken()
     const mapped = appearances.map((item, idx) => {
       const start = Number(item.start_seconds || 0)
       const end = Number(item.end_seconds || (start + 5))
@@ -32,7 +29,7 @@ export const reportService = {
       const plateText = item.effective_text || item.machine_text || cleanPlate || 'CHƯA RÕ'
 
       const cropUrl = item.primary_detection_id
-        ? `${API_ORIGIN}/api/v2/detections/${item.primary_detection_id}/artifacts/crop?token=${token || ''}`
+        ? tokenUrl(`/api/v2/detections/${item.primary_detection_id}/artifacts/crop`)
         : null
 
       const isVerified = item.review_status === 'confirmed' || item.review_status === 'corrected'
@@ -86,37 +83,17 @@ export const reportService = {
    * Get appearance detail including detections and predictions
    */
   async getCaseById(id) {
-    try {
-      const res = await fetch(`${API_BASE_URL}/recognition-results/${id}`, {
-        headers: getAuthHeader(),
-      })
-      if (res.ok) return await res.json()
-    } catch {}
-    return null
+    return http(`/recognition-results/${id}`).catch(() => null)
   },
 
   /**
    * Submit manual review for appearance
    */
   async reviewCase(appearanceId, { action, correctedText, note, expectedRevision = 0 }) {
-    const res = await fetch(`${API_BASE_URL}/recognition-results/${appearanceId}/reviews`, {
+    return http(`/recognition-results/${appearanceId}/reviews`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeader(),
-      },
-      body: JSON.stringify({
-        action,
-        corrected_text: correctedText,
-        note,
-        expected_revision: expectedRevision,
-      }),
+      body: { action, corrected_text: correctedText, note, expected_revision: expectedRevision },
     })
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(err.detail || 'Thao tác kiểm duyệt thất bại.')
-    }
-    return await res.json()
   },
 }
 

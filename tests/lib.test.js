@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test'
 import { SESSION_KEY } from '../src/services/session.js'
 import { ApiError, http, resolveUrl, tokenUrl } from '../src/lib/http.js'
 import { editDistance, normalizePlate, plateMatch } from '../src/lib/plate.js'
+import { errorMessage } from '../src/lib/errorMessages.js'
 
 function storage() {
   const values = new Map()
@@ -48,4 +49,20 @@ test('plates match exactly or one character off after normalising', () => {
   assert.equal(plateMatch('51A-123.45', '51a12345'), 'exact')
   assert.equal(plateMatch('51A12346', '51A12345'), 'near')
   assert.equal(plateMatch('30F99999', '51A12345'), null)
+})
+
+test('backend errors are shown in Vietnamese; unknown details stay as they are', () => {
+  assert.equal(errorMessage(401, { detail: 'Invalid email or password.' }), 'Email hoặc mật khẩu không đúng.')
+  assert.equal(
+    errorMessage(429, { detail: 'Too many failed sign-ins. Try again in 15 min.' }),
+    'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+  )
+  assert.equal(errorMessage(404, { detail: 'Stream source not found.' }), 'Không tìm thấy dữ liệu yêu cầu.')
+  assert.equal(errorMessage(409, { detail: 'Pipeline chưa sẵn sàng' }), 'Pipeline chưa sẵn sàng')
+  assert.equal(
+    errorMessage(422, { detail: [{ path: ['limit'], message: 'Too big' }, { path: ['email'], message: 'Invalid' }] }),
+    'Dữ liệu không hợp lệ ở trường: limit, email.',
+  )
+  assert.equal(errorMessage(413, null), 'Dữ liệu gửi lên quá lớn.')
+  assert.equal(errorMessage(502, null), 'Máy chủ gặp lỗi. Vui lòng thử lại sau.')
 })

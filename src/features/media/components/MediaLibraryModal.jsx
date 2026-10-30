@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { mediaService } from '../services/mediaService'
 import { useModalDialog } from '../../../ui/useModalDialog'
+import { ConfirmDialog } from '../../../ui'
 
 export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
   const dialogRef = useModalDialog(isOpen)
@@ -9,6 +10,9 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
   const [loading, setLoading] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
+  // Toasts would sit behind this modal dialog: a failed delete is shown in the confirm dialog.
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
 
   const fetchMedia = async () => {
     setLoading(true)
@@ -29,15 +33,21 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
     }
   }, [isOpen])
 
-  const handleDelete = async (mediaId, e) => {
+  const handleDelete = (mediaId, e) => {
     e.stopPropagation()
-    if (!window.confirm('Bạn có chắc chắn muốn xóa tệp video/ảnh này khỏi máy chủ?')) return
+    setDeleteError('')
+    setPendingDelete(mediaId)
+  }
+
+  const confirmDelete = async () => {
+    const mediaId = pendingDelete
     setDeletingId(mediaId)
     try {
       await mediaService.deleteMedia(mediaId)
       setMediaList((prev) => prev.filter((m) => m.id !== mediaId))
+      setPendingDelete(null)
     } catch (err) {
-      alert(err.message || 'Không thể xóa tệp (có thể đang có tác vụ tham chiếu).')
+      setDeleteError(err.message || 'Không thể xóa tệp (có thể đang có tác vụ tham chiếu).')
     } finally {
       setDeletingId(null)
     }
@@ -179,6 +189,16 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Xóa tệp"
+        message={deleteError || 'Xóa tệp video/ảnh này khỏi máy chủ?'}
+        confirmLabel="Xóa"
+        danger
+        loading={Boolean(deletingId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </dialog>
   )
 }

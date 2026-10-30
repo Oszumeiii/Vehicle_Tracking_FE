@@ -5,6 +5,7 @@
 
 import { API_BASE_URL } from '../../../services/config.js'
 import { SESSION_KEY as STORAGE_KEY, readSession, clearSession } from '../../../services/session.js'
+import { errorMessage } from '../../../lib/errorMessages.js'
 
 export const authService = {
   /**
@@ -93,7 +94,7 @@ export const authService = {
         return sessionData
       } else {
         const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.detail || errorData.message || 'Xác thực tài khoản không thành công.')
+        throw new Error(errorMessage(response.status, errorData))
       }
     } catch (err) {
       if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
@@ -136,7 +137,7 @@ export const authService = {
           'Hệ thống NestJS quy định chỉ có Quản trị viên (Admin) mới có quyền tạo tài khoản người dùng qua /api/v2/users. Vui lòng đăng nhập với tài khoản Admin hoặc liên hệ quản trị hệ thống.'
         )
       }
-      throw new Error(errorData.detail || errorData.message || 'Tạo tài khoản thất bại.')
+      throw new Error(errorMessage(response.status, errorData))
     }
 
     return await response.json()

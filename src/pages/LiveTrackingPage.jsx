@@ -11,13 +11,8 @@ import { ReviewModal } from '../features/tracking/components/ReviewModal'
 import { pipelineService } from '../features/pipelines/services/pipelineService'
 import { mediaService } from '../features/media/services/mediaService'
 import { jobService } from '../features/jobs/services/jobService'
-import {
-  API_BASE_URL,
-  API_ORIGIN,
-  getAuthToken,
-  getAuthHeader,
-  fetchAuthenticatedBlob,
-} from '../services/apiClient'
+import { http, tokenUrl } from '../lib/http'
+import { useToast } from '../ui'
 
 // Levenshtein distance for fuzzy plate matching
 function getLevenshteinDistance(a, b) {
@@ -71,6 +66,7 @@ function formatTimecode(seconds) {
  * VAIS-Forensic ALPR - Live Video Tracking Workstation (NestJS API v2)
  */
 export function LiveTrackingPage({ initialSession = null, onSessionConsumed = null }) {
+  const toast = useToast()
   const [segments, setSegments] = useState([])
   const [activeSegment, setActiveSegment] = useState(null)
   const [targetPlate, setTargetPlate] = useState('')
@@ -105,6 +101,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   const [reviewModalOpen, setReviewModalOpen] = useState(false)
   const [editingSegment, setEditingSegment] = useState(null)
   const [isSavingReview, setIsSavingReview] = useState(false)
+  const [reviewError, setReviewError] = useState('')
 
   const hiddenUploadRef = useRef(null)
   const pollTimerRef = useRef(null)
@@ -124,8 +121,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             jobMediaId = jobData.media_id
             jobDuration = jobData.media_duration_seconds ? Number(jobData.media_duration_seconds) : 0
             if (jobData.media_original_name) jobMediaName = jobData.media_original_name
-            const token = getAuthToken()
-            const mediaUrl = `${API_BASE_URL}/media/${jobMediaId}/content${token ? `?token=${token}` : ''}`
+            const mediaUrl = tokenUrl(`/media/${jobMediaId}/content`)
             setVideoUrl(mediaUrl)
             setVideoSource(jobMediaName)
             if (jobDuration > 0) setVideoDuration(jobDuration)
@@ -147,7 +143,6 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
         const cleanQuery = (targetPlate || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
         const totalVideoSeconds = jobDuration || 60
 
-        const token = getAuthToken()
         const mapped = await Promise.all(
           items.map(async (p, idx) => {
             let cropBlobUrl = null
@@ -159,23 +154,20 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             let primaryCropBbox = p.primary_crop_bbox || null
 
             if (p.primary_detection_id) {
-              cropBlobUrl = `${API_ORIGIN}/api/v2/detections/${p.primary_detection_id}/artifacts/crop?token=${token || ''}`
-              frameBlobUrl = `${API_ORIGIN}/api/v2/detections/${p.primary_detection_id}/artifacts/frame?token=${token || ''}`
+              cropBlobUrl = tokenUrl(`/api/v2/detections/${p.primary_detection_id}/artifacts/crop`)
+              frameBlobUrl = tokenUrl(`/api/v2/detections/${p.primary_detection_id}/artifacts/frame`)
             }
 
             if (!primaryBbox || !cropBlobUrl) {
               try {
-                const detailRes = await fetch(`${API_BASE_URL}/recognition-results/${p.id}`, {
-                  headers: getAuthHeader(),
-                })
-                if (detailRes.ok) {
-                  const detail = await detailRes.json()
+                const detail = await http(`/recognition-results/${p.id}`).catch(() => null)
+                if (detail) {
                   if (detail.detections && detail.detections.length > 0) {
                     const relCrop = detail.detections[0].crop_url
                     const relFrame = detail.detections[0].frame_url
                     detectionScore = detail.detections[0].detection_score ?? null
-                    if (!cropBlobUrl) cropBlobUrl = relCrop ? `${API_ORIGIN}${relCrop}?token=${token || ''}` : null
-                    if (!frameBlobUrl) frameBlobUrl = relFrame ? `${API_ORIGIN}${relFrame}?token=${token || ''}` : null
+                    if (!cropBlobUrl) cropBlobUrl = relCrop ? tokenUrl(relCrop) : null
+                    if (!frameBlobUrl) frameBlobUrl = relFrame ? tokenUrl(relFrame) : null
                     if (!primaryBbox) primaryBbox = detail.detections[0].bbox || null
                     if (!primaryCropBbox) primaryCropBbox = detail.detections[0].crop_bbox || null
                   }
@@ -356,9 +348,8 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
         if (data?.items?.length > 0) {
           const latestJob = data.items[0]
           setCurrentJobId(latestJob.id)
-          const token = getAuthToken()
           if (latestJob.media_id) {
-            setVideoUrl(`${API_BASE_URL}/media/${latestJob.media_id}/content${token ? `?token=${token}` : ''}`)
+            setVideoUrl(tokenUrl(`/media/${latestJob.media_id}/content`))
           }
           const label = latestJob.media_original_name || latestJob.original_name || `Job #${latestJob.id.substring(0, 8)}`
           setVideoSource(label)
@@ -384,9 +375,8 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
       setTargetPlate(plate)
     }
 
-    const token = getAuthToken()
     if (mediaId) {
-      const mediaUrl = `${API_BASE_URL}/media/${mediaId}/content${token ? `?token=${token}` : ''}`
+      const mediaUrl = tokenUrl(`/media/${mediaId}/content`)
       setVideoUrl(mediaUrl)
     }
     if (vSource) {
@@ -413,11 +403,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
 
   // Cleanup polling timer on unmount
   useEffect(() => {
-    return () => {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current)
-      }
-    }
+    return () => clearTimeout(pollTimerRef.current)
   }, [])
 
   // Video element playback event handlers
@@ -499,31 +485,33 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
     setIsMuted((prev) => !prev)
   }
 
-  // Poll Job Status every 2 seconds
+  // Poll the job every 2 seconds; the next request waits for the previous one.
   const startPollingJob = useCallback(
     (jobId, fileName) => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
-
-      pollTimerRef.current = setInterval(async () => {
+      clearTimeout(pollTimerRef.current)
+      const poll = async () => {
         try {
           const data = await jobService.getJobById(jobId)
           setJobStatus({ ...data, _receivedAt: Date.now(), _pollError: false })
 
           if (data.status === 'succeeded') {
-            clearInterval(pollTimerRef.current)
             setIsProcessing(false)
             await loadJobResults(jobId, fileName, data.statistics || {})
-          } else if (data.status === 'failed') {
-            clearInterval(pollTimerRef.current)
+            return
+          }
+          if (data.status === 'failed') {
             setIsProcessing(false)
-            alert(`Phân tích video thất bại: ${data.error_message || 'Lỗi không xác định'}`)
+            toast.error(`Phân tích video thất bại: ${data.error_message || 'Lỗi không xác định'}`)
+            return
           }
         } catch {
           setJobStatus((previous) => ({ ...previous, _pollError: true }))
         }
-      }, 2000)
+        pollTimerRef.current = setTimeout(poll, 2000)
+      }
+      pollTimerRef.current = setTimeout(poll, 2000)
     },
-    [loadJobResults]
+    [loadJobResults, toast]
   )
 
   // Handle Video Upload to NestJS Backend
@@ -557,7 +545,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
       startPollingJob(jobData.job_id, file.name)
     } catch (err) {
       setIsProcessing(false)
-      alert(err.message || 'Lỗi khi tải video và khởi tạo tác vụ phân tích.')
+      toast.error(err.message || 'Lỗi khi tải video và khởi tạo tác vụ phân tích.')
     } finally {
       setIsUploading(false)
     }
@@ -566,8 +554,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   // Handle selecting an already uploaded media asset from library
   const handleSelectMediaFromLibrary = async (mediaItem) => {
     setVideoSource(mediaItem.original_name)
-    const token = getAuthToken()
-    setVideoUrl(`${API_BASE_URL}/media/${mediaItem.id}/content${token ? `?token=${token}` : ''}`)
+    setVideoUrl(tokenUrl(`/media/${mediaItem.id}/content`))
     setIsProcessing(true)
     setJobStatus({ status: 'queued' })
     setSegments([])
@@ -586,7 +573,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
       startPollingJob(jobData.job_id, mediaItem.original_name)
     } catch (err) {
       setIsProcessing(false)
-      alert(err.message || 'Lỗi khi khởi tạo tác vụ từ tệp media.')
+      toast.error(err.message || 'Lỗi khi khởi tạo tác vụ từ tệp media.')
     }
   }
 
@@ -594,9 +581,8 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   const handleSelectJobFromHistory = async (job) => {
     setJobHistoryOpen(false)
     setCurrentJobId(job.id)
-    const token = getAuthToken()
     if (job.media_id) {
-      setVideoUrl(`${API_BASE_URL}/media/${job.media_id}/content${token ? `?token=${token}` : ''}`)
+      setVideoUrl(tokenUrl(`/media/${job.media_id}/content`))
     }
     const label = job.media_original_name || job.original_name || `Tác vụ #${job.id.substring(0, 8)}`
     setVideoSource(label)
@@ -624,7 +610,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
     const cleanPlate = (targetPlate || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 
     if (!cleanPlate && !currentJobId) {
-      alert('Vui lòng nhập biển số xe cần tìm kiếm hoặc chọn/tải lên video giám sát.')
+      toast.info('Vui lòng nhập biển số xe cần tìm kiếm hoặc chọn/tải lên video giám sát.')
       return
     }
 
@@ -632,40 +618,36 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
 
     try {
       if (cleanPlate) {
-        const sightingsRes = await fetch(
-          `${API_BASE_URL}/recognition-results?plate=${cleanPlate}&match=contains&origin=upload&limit=50`,
-          { headers: getAuthHeader() }
-        )
+        const sightingsData = await http(
+          `/recognition-results?plate=${cleanPlate}&match=contains&origin=upload&limit=50`
+        ).catch(() => null)
 
-        if (sightingsRes.ok) {
-          const sightingsData = await sightingsRes.json()
+        if (sightingsData) {
           if (sightingsData.items && sightingsData.items.length > 0) {
             const firstResult = sightingsData.items[0]
 
             // If the matched plate comes from a job with video, load that job & video
             if (firstResult.job_id && firstResult.job_id !== currentJobId) {
               setCurrentJobId(firstResult.job_id)
-              const token = getAuthToken()
               if (firstResult.media_id) {
-                setVideoUrl(`${API_BASE_URL}/media/${firstResult.media_id}/content${token ? `?token=${token}` : ''}`)
+                setVideoUrl(tokenUrl(`/media/${firstResult.media_id}/content`))
               }
               const label = firstResult.media_original_name || `Job #${firstResult.job_id.substring(0, 8)}`
               setVideoSource(label)
               await loadJobResults(firstResult.job_id, label, {}, firstResult.id, firstResult.start_seconds)
               setIsScanning(false)
-              alert(
+              toast.success(
                 `Tìm thấy xe mang biển số "${cleanPlate}" trong video "${label}"! Hệ thống đã định vị đến đúng lúc xe xuất hiện (${firstResult.start_seconds?.toFixed(1) || 0}s).`
               )
               return
             }
 
-            const token = getAuthToken()
             const mapped = sightingsData.items.map((item, idx) => {
               const cropBlobUrl = item.primary_detection_id
-                ? `${API_ORIGIN}/api/v2/detections/${item.primary_detection_id}/artifacts/crop?token=${token || ''}`
+                ? tokenUrl(`/api/v2/detections/${item.primary_detection_id}/artifacts/crop`)
                 : null
               const frameBlobUrl = item.primary_detection_id
-                ? `${API_ORIGIN}/api/v2/detections/${item.primary_detection_id}/artifacts/frame?token=${token || ''}`
+                ? tokenUrl(`/api/v2/detections/${item.primary_detection_id}/artifacts/frame`)
                 : null
 
                 const startSec = Number(item.start_seconds || 0)
@@ -716,7 +698,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
             setActiveSegment(mapped[0])
             handleSeek(mapped[0]?.startSeconds || 0)
             setIsScanning(false)
-            alert(
+            toast.success(
               `Tìm thấy ${sightingsData.items.length} xe có biển số khớp với "${cleanPlate}"! Xe giống nhất đã được xếp lên vị trí #1.`
             )
             return
@@ -749,11 +731,12 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
     } catch {}
 
     setIsScanning(false)
-    alert(`Không tìm thấy kết quả nào khớp với biển số "${cleanPlate}".`)
+    toast.info(`Không tìm thấy kết quả nào khớp với biển số "${cleanPlate}".`)
   }
 
   // Open Review Modal
   const handleOpenEditPlate = (seg) => {
+    setReviewError('')
     setEditingSegment(seg)
     setReviewModalOpen(true)
   }
@@ -761,69 +744,55 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
   // Submit Review to Backend (confirm, correct, unreadable, reject)
   const handleSaveReview = async ({ appearanceId, action, correctedText, note, expectedRevision }) => {
     setIsSavingReview(true)
+    setReviewError('')
     try {
-      const res = await fetch(`${API_BASE_URL}/recognition-results/${appearanceId}/reviews`, {
+      const reviewData = await http(`/recognition-results/${appearanceId}/reviews`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeader(),
-        },
-        body: JSON.stringify({
-          action,
-          corrected_text: correctedText,
-          note,
-          expected_revision: expectedRevision,
-        }),
+        body: { action, corrected_text: correctedText, note, expected_revision: expectedRevision },
       })
+      const newRevision = reviewData.revision ?? (expectedRevision + 1)
+      const updatedText =
+        action === 'correct'
+          ? correctedText
+          : action === 'confirm'
+          ? editingSegment.plate
+          : action === 'unreadable'
+          ? '[KHÔNG ĐỌC ĐƯỢC]'
+          : '[ĐÃ LOẠI BỎ]'
 
-      if (res.ok) {
-        const reviewData = await res.json()
-        const newRevision = reviewData.revision ?? (expectedRevision + 1)
-        const updatedText =
-          action === 'correct'
-            ? correctedText
-            : action === 'confirm'
-            ? editingSegment.plate
-            : action === 'unreadable'
-            ? '[KHÔNG ĐỌC ĐƯỢC]'
-            : '[ĐÃ LOẠI BỎ]'
-
-        // Update local segment
-        setSegments((prev) =>
-          prev.map((s) => {
-            if (s.rawId === appearanceId) {
-              return {
-                ...s,
-                plate: updatedText,
-                title: `Xe #${s.sourceTrackId || s.id}: ${updatedText}`,
-                tag: action === 'confirm' ? 'Đã duyệt' : action === 'correct' ? 'Đã sửa' : 'Đã loại bỏ',
-                badgeLabel: action === 'confirm' ? 'Xác nhận' : action === 'correct' ? 'Đã sửa' : 'Từ chối',
-                revision: newRevision,
-              }
+      // Update local segment
+      setSegments((prev) =>
+        prev.map((s) => {
+          if (s.rawId === appearanceId) {
+            return {
+              ...s,
+              plate: updatedText,
+              title: `Xe #${s.sourceTrackId || s.id}: ${updatedText}`,
+              tag: action === 'confirm' ? 'Đã duyệt' : action === 'correct' ? 'Đã sửa' : 'Đã loại bỏ',
+              badgeLabel: action === 'confirm' ? 'Xác nhận' : action === 'correct' ? 'Đã sửa' : 'Từ chối',
+              revision: newRevision,
             }
-            return s
-          })
-        )
+          }
+          return s
+        })
+      )
 
-        if (activeSegment?.rawId === appearanceId) {
-          setActiveSegment((prev) => ({
-            ...prev,
-            plate: updatedText,
-            title: `Xe #${prev.sourceTrackId || prev.id}: ${updatedText}`,
-            tag: action === 'confirm' ? 'Đã duyệt' : action === 'correct' ? 'Đã sửa' : 'Đã loại bỏ',
-            badgeLabel: action === 'confirm' ? 'Xác nhận' : action === 'correct' ? 'Đã sửa' : 'Từ chối',
-            revision: newRevision,
-          }))
-        }
-
-        setReviewModalOpen(false)
-        setEditingSegment(null)
-      } else {
-        const err = await res.json().catch(() => ({}))
-        alert(err.detail || err.message || 'Lỗi khi lưu kết quả kiểm duyệt.')
+      if (activeSegment?.rawId === appearanceId) {
+        setActiveSegment((prev) => ({
+          ...prev,
+          plate: updatedText,
+          title: `Xe #${prev.sourceTrackId || prev.id}: ${updatedText}`,
+          tag: action === 'confirm' ? 'Đã duyệt' : action === 'correct' ? 'Đã sửa' : 'Đã loại bỏ',
+          badgeLabel: action === 'confirm' ? 'Xác nhận' : action === 'correct' ? 'Đã sửa' : 'Từ chối',
+          revision: newRevision,
+        }))
       }
-    } catch {
-      alert('Lỗi kết nối máy chủ.')
+
+      setReviewModalOpen(false)
+      setEditingSegment(null)
+    } catch (err) {
+      // Shown in the review dialog: a toast would sit behind it.
+      setReviewError(err.message || 'Lỗi khi lưu kết quả kiểm duyệt.')
     } finally {
       setIsSavingReview(false)
     }
@@ -910,7 +879,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
                 a.download = `evidence-frame-${seg.plate || 'vehicle'}.jpg`
                 a.click()
               } else {
-                alert(`Đã lưu khung hình: ${seg?.frame || 'Frame'}`)
+                toast.info('Khung hình này chưa có ảnh để tải về.')
               }
             }}
           />
@@ -947,9 +916,6 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
               a.click()
             }
           }}
-          onPinEvidence={(seg) =>
-            alert(`Đã ghim phân đoạn #${seg.id} (${seg.plate}) vào danh sách theo dõi.`)
-          }
           onEditPlate={handleOpenEditPlate}
         />
       </main>
@@ -974,6 +940,7 @@ export function LiveTrackingPage({ initialSession = null, onSessionConsumed = nu
         segment={editingSegment}
         onSaveReview={handleSaveReview}
         isSaving={isSavingReview}
+        error={reviewError}
       />
     </div>
   )

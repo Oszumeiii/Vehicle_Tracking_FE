@@ -69,7 +69,7 @@ function TrackVideo({ track, onRecording }) {
 }
 
 /** Keyframes still stored for one track (retention may keep only one), with the plate outlined. */
-function TrackEvidence({ track, onClose, onRecording }) {
+export function TrackEvidence({ track, onClose, onRecording }) {
   const [frames, setFrames] = useState(null)
   useEffect(() => {
     const urls = []

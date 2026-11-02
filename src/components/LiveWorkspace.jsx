@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { editDistance, normalizePlate } from '../api/extractFrames.js'
-import { ACTIVE, addWatch, cameraResults, cameraSnapshot, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
+import { ACTIVE, addWatch, cameraResults, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import Icon from './Icon.jsx'
 import LiveFeed from './LiveFeed.jsx'
+import LivePlayer from './LivePlayer.jsx'
+import PipelineView from './PipelineView.jsx'
 import ZoneEditor from './ZoneEditor.jsx'
+import { traceEntry } from '../lib/pipelineText.js'
 
 const FEED_SIZE = 60
+const TRACE_SIZE = 200
 
 const fromEvent = (payload) => ({
   resultId: payload.result_id,
@@ -41,38 +45,6 @@ function beep() {
   } catch {
     // Audio may be blocked until the user interacts with the page.
   }
-}
-
-/** Demo cameras have no player: show the latest frame with a plate, refreshed while running. */
-function SnapshotPlayer({ camera, running }) {
-  const [src, setSrc] = useState(null)
-  useEffect(() => {
-    let alive = true
-    let current = null
-    const load = () =>
-      cameraSnapshot(camera.id)
-        .then((next) => {
-          if (!alive) return next && URL.revokeObjectURL(next)
-          if (current) URL.revokeObjectURL(current)
-          current = next
-          setSrc(next)
-        })
-        .catch(() => {})
-    load()
-    const timer = running ? setInterval(load, 3000) : null
-    return () => {
-      alive = false
-      clearInterval(timer)
-      if (current) URL.revokeObjectURL(current)
-    }
-  }, [camera.id, running])
-  return src ? (
-    <img alt={`Khung hình mới nhất của ${camera.name}`} className="live-player" src={src} />
-  ) : (
-    <div className="live-player placeholder">
-      {camera.source_type === 'rtsp' ? 'Camera IP' : `Video demo: ${camera.url}`}. Khung hình sẽ hiện khi có biển số đầu tiên.
-    </div>
-  )
 }
 
 const RTSP = '__rtsp'
@@ -265,6 +237,7 @@ function LiveWorkspace({ licensePlate }) {
   const [selectedId, setSelectedId] = useState(null)
   const [session, setSession] = useState(null)
   const [tracks, setTracks] = useState([])
+  const [traces, setTraces] = useState([])
   const [tab, setTab] = useState('feed')
   const [recordingAt, setRecordingAt] = useState(null)
   const [stream, setStream] = useState('')
@@ -292,6 +265,7 @@ function LiveWorkspace({ licensePlate }) {
   const selectCamera = useCallback((next) => {
     setSelectedId(next?.id ?? null)
     setTracks([])
+    setTraces([])
     setSession(next?.active_session || null)
   }, [])
 
@@ -337,11 +311,20 @@ function LiveWorkspace({ licensePlate }) {
               list.map((c) => (c.id === data.stream_source_id ? { ...c, active_session: ACTIVE.includes(data.status) ? data : null } : c)),
             )
           }
-          else if (type === 'track')
+          else if (type === 'trace') {
+            const entry = traceEntry(data)
+            if (entry) setTraces((list) => [entry, ...list.filter((t) => t.id !== entry.id)].slice(0, TRACE_SIZE))
+          }
+          else if (type === 'track') {
             setTracks((list) => [fromEvent(data.payload), ...list.filter((t) => t.resultId !== data.payload.result_id)].slice(0, FEED_SIZE))
+            // The OCR'd track was stored: its log line now opens the evidence.
+            setTraces((list) => list.map((t) => (t.kind === 'ocr' && t.sessionId === data.live_session_id && t.track === data.payload.track
+              ? { ...t, resultId: data.payload.result_id } : t)))
+          }
           else if (type === 'alert') {
             const alert = { id: `${data.payload.result_id}-${data.payload.watchlist_id}`, ...data.payload }
             setTracks((list) => list.map((t) => (t.resultId === alert.result_id ? { ...t, alerted: true } : t)))
+            setTraces((list) => list.map((t) => (t.resultId === alert.result_id ? { ...t, alerted: true } : t)))
             setAlerts((list) => [alert, ...list].slice(0, 4))
             setTimeout(() => setAlerts((list) => list.filter((a) => a.id !== alert.id)), 12000)
             if (soundRef.current) beep()
@@ -412,25 +395,20 @@ function LiveWorkspace({ licensePlate }) {
           {error && <div className="api-error" role="alert"><strong>Không thực hiện được</strong><span>{error}</span></div>}
 
           <div className="live-stage">
-            {camera.embed_url ? (
-              <iframe allow="autoplay; encrypted-media" className="live-player" src={`${camera.embed_url}?autoplay=1&mute=1`} title={`Trình phát ${camera.name}`} />
-            ) : camera.source_type === 'file' || camera.source_type === 'rtsp' ? (
-              <SnapshotPlayer camera={camera} running={Boolean(active)} />
-            ) : (
-              <div className="live-player placeholder">Không nhúng được link kênh; mở trực tiếp trên YouTube.</div>
-            )}
+            <LivePlayer camera={camera} running={Boolean(active)} session={session} />
             <Stats session={session} />
           </div>
           {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p>
-            : camera.source_type === 'rtsp' ? <p className="live-muted">Camera IP: hiển thị khung hình mới nhất có biển số; mật khẩu trong URL không được gửi về trình duyệt.</p>
+            : camera.source_type === 'rtsp' ? <p className="live-muted">Camera IP: video lấy từ bản ghi đệm nên chậm hơn thực tế vài chục giây; mật khẩu trong URL không được gửi về trình duyệt.</p>
             : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
-            {[['feed', 'Biển số real-time'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
+            {[['feed', 'Biển số real-time'], ['pipeline', 'Quá trình xử lý'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
               <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
             ))}
           </div>
           {tab === 'feed' && <LiveFeed emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'} isHighlighted={isHighlighted} onRecording={hasRecording ? openRecording : undefined} tracks={tracks} />}
+          {tab === 'pipeline' && <PipelineView active={Boolean(active)} session={session} traces={traces} />}
           {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={hasRecording ? openRecording : undefined} plate={target} />}
           {tab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
           {tab === 'zones' && <ZoneEditor camera={camera} key={camera.id} onSaved={replaceCamera} />}

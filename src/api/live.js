@@ -59,6 +59,13 @@ export async function cameraSnapshot(id) {
   }
 }
 
+/**
+ * How to show a camera as video: {kind: 'hls', url, delay_seconds} (IP camera recording),
+ * {kind: 'demo', url, duration, position_seconds, position_at}, {kind: 'youtube', embed_url}
+ * or {kind: 'snapshot'} (no video yet).
+ */
+export const liveView = (id) => request(`/api/v2/stream-sources/${id}/live-view`)
+
 /** The ready five-frame recognition pipeline, the only kind a live session accepts. */
 export async function livePipeline() {
   const { items } = await request('/api/v2/pipelines')

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { editDistance, normalizePlate } from '../api/extractFrames.js'
-import { ACTIVE, addWatch, cameraResults, createCamera, createDemoCamera, createRtspCamera, deleteCamera, setCameraLocation, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
+import { ACTIVE, addWatch, cameraResults, createCamera, createDemoCamera, createRtspCamera, createMediaCamera, deleteCamera, listVideos, setCameraLocation, updateCamera, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import Icon from './Icon.jsx'
 import LiveFeed from './LiveFeed.jsx'
@@ -50,30 +51,38 @@ function beep() {
 }
 
 const RTSP = '__rtsp'
+const MEDIA = 'media:' // + id of an uploaded video replayed as if live
+const isReplay = (camera) => camera?.source_type === 'file' || camera?.source_type === 'media'
 
 function CameraForm({ onCreated, cameras }) {
   const [name, setName] = useState('')
   const [location, setLocation] = useState(null)
   const [placing, setPlacing] = useState(false)
   const [url, setUrl] = useState('')
-  // '' YouTube Live, RTSP an IP camera, otherwise the demo video path.
+  // '' YouTube Live, RTSP an IP camera, MEDIA+id an uploaded video, otherwise the demo video path.
   const [demo, setDemo] = useState('')
   const [demoVideos, setDemoVideos] = useState(null)
+  const [uploads, setUploads] = useState([])
+  const [loop, setLoop] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
     listDemoVideos().then(setDemoVideos).catch(() => setDemoVideos(null))
+    listVideos().then(setUploads).catch(() => setUploads([]))
   }, [])
+  const mediaId = demo.startsWith(MEDIA) ? demo.slice(MEDIA.length) : null
   const submit = async (event) => {
     event.preventDefault()
     setError('')
     try {
       const where = locationBody(location)
       const create = demo === RTSP ? () => createRtspCamera(name.trim(), url.trim(), where)
+        : mediaId ? () => createMediaCamera(name.trim(), mediaId, loop, where || undefined)
         : demo ? () => createDemoCamera(name.trim(), demo, where) : () => createCamera(name.trim(), url.trim(), where)
       onCreated(await create())
       setName('')
       setUrl('')
       setDemo('')
+      setLoop(false)
       setLocation(null)
       setPlacing(false)
     } catch (createError) {
@@ -86,12 +95,23 @@ function CameraForm({ onCreated, cameras }) {
       <select aria-label="Nguồn camera" onChange={(event) => setDemo(event.target.value)} value={demo}>
         <option value="">YouTube Live</option>
         <option value={RTSP}>Camera IP (RTSP)</option>
+        {uploads.length > 0 && (
+          <optgroup label="Video đã upload (phát như livestream)">
+            {uploads.map((video) => <option key={video.id} value={`${MEDIA}${video.id}`}>{video.original_name}</option>)}
+          </optgroup>
+        )}
         {demoVideos?.map((video) => <option key={video.path} value={video.path}>Video demo: {video.path}</option>)}
       </select>
       {!demo && <input aria-label="URL YouTube Live" onChange={(event) => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" required type="url" value={url} />}
       {demo === RTSP && (
         <input aria-label="URL camera RTSP" autoComplete="off" onChange={(event) => setUrl(event.target.value)}
           pattern="rtsps?://.+" placeholder="rtsp://user:mật-khẩu@192.168.1.10:554/stream" required title="URL bắt đầu bằng rtsp:// hoặc rtsps://" value={url} />
+      )}
+      {mediaId && (
+        <label className="live-toggle">
+          <input checked={loop} onChange={(event) => setLoop(event.target.checked)} type="checkbox" />
+          Lặp lại (bỏ chọn: phát một lần rồi dừng)
+        </label>
       )}
       <button className="live-link" onClick={() => setPlacing((open) => !open)} type="button">
         {locationBody(location) ? `Vị trí: ${location.name || `${location.latitude}, ${location.longitude}`}` : 'Chọn vị trí (tùy chọn)'}
@@ -273,6 +293,8 @@ function History({ camera, plate, isHighlighted, onRecording }) {
 
 /** YouTube Live cameras: player, session control, plates in real time, zones, watchlist. */
 function LiveWorkspace({ licensePlate }) {
+  const [params] = useSearchParams()
+  const wanted = params.get('camera')
   const [cameras, setCameras] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [session, setSession] = useState(null)
@@ -321,13 +343,13 @@ function LiveWorkspace({ licensePlate }) {
     listCameras()
       .then((list) => {
         setCameras(list)
-        selectCamera(list[0])
+        selectCamera(list.find((c) => c.id === wanted) || list[0])
       })
       .catch((loadError) => setError(loadError.message))
-  }, [selectCamera])
+  }, [selectCamera, wanted])
 
   // A demo camera replays a file and has no recording tab; its tracks' videos are cut from the file.
-  const hasRecording = camera?.source_type !== 'file'
+  const hasRecording = !isReplay(camera)
   const openRecording = (at) => {
     setRecordingAt(at)
     setTab('recording')
@@ -425,6 +447,12 @@ function LiveWorkspace({ licensePlate }) {
                 <input checked={camera.always_on} disabled={busy} onChange={(event) => act(async () => replaceCamera(await setAlwaysOn(camera, event.target.checked)))} type="checkbox" />
                 Chạy 24/7
               </label>
+              {camera.source_type === 'media' && (
+                <label className="live-toggle" title="Bỏ chọn: phát video một lần rồi phiên tự kết thúc">
+                  <input checked={camera.replay_loop} disabled={busy} onChange={(event) => act(async () => replaceCamera(await updateCamera(camera.id, { loop: event.target.checked })))} type="checkbox" />
+                  Lặp lại
+                </label>
+              )}
               <label className="live-toggle">
                 <input checked={sound} onChange={(event) => setSound(event.target.checked)} type="checkbox" />
                 Âm báo
@@ -438,12 +466,13 @@ function LiveWorkspace({ licensePlate }) {
             <LivePlayer camera={camera} running={Boolean(active)} session={session} />
             <Stats session={session} />
           </div>
-          {camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p>
+          {camera.source_type === 'media' ? <p className="live-muted">Video upload "{camera.url}" phát như livestream: đi qua đúng pipeline nhận diện của luồng live, với tốc độ thật. {camera.replay_loop ? 'Phát lặp lại.' : 'Phát một lần, hết video thì phiên tự kết thúc.'} Kết quả xử lý theo lô của video (trang Tra cứu video) không bị ảnh hưởng.</p>
+            : camera.source_type === 'file' ? <p className="live-muted">Camera demo phát lại video có sẵn theo vòng lặp, với tốc độ như luồng thật.</p>
             : camera.source_type === 'rtsp' ? <p className="live-muted">Camera IP: video lấy từ bản ghi đệm nên chậm hơn thực tế vài chục giây; mật khẩu trong URL không được gửi về trình duyệt.</p>
             : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
-            {[['feed', 'Biển số real-time'], ['pipeline', 'Quá trình xử lý'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['location', 'Vị trí'], ['watchlist', 'Watchlist']].map(([key, label]) => (
+            {[['feed', 'Biển số real-time'], ['pipeline', 'Quá trình xử lý'], ['history', 'Lịch sử'], ...(isReplay(camera) ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['location', 'Vị trí'], ['watchlist', 'Watchlist']].map(([key, label]) => (
               <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
             ))}
           </div>

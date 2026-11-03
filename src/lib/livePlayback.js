@@ -4,12 +4,15 @@
  * Second of the looped demo file the live process is at `now`: it reported reaching stream
  * time `position_seconds` at `position_at`, and the file replays at real speed. null if unknown.
  */
-export function demoTarget({ position_seconds: position, position_at: at, duration }, now = Date.now()) {
+export function demoTarget({ position_seconds: position, position_at: at, duration, loop = true }, now = Date.now()) {
   const seconds = Number(position)
   const length = Number(duration)
   const reported = Date.parse(at)
   if (position == null || !Number.isFinite(seconds) || !(length > 0) || !Number.isFinite(reported)) return null
-  const value = (seconds + Math.max(0, now - reported) / 1000) % length
+  const ahead = seconds + Math.max(0, now - reported) / 1000
+  // An uploaded video played once stops at its end instead of wrapping around.
+  if (loop === false) return Math.min(Math.max(ahead, 0), length)
+  const value = ahead % length
   return value < 0 ? value + length : value
 }
 

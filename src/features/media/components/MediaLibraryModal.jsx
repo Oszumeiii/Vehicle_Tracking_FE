@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { replayAsLive } from '../../../api/live.js'
 import { MaterialIcon } from '../../../components/common/MaterialIcon'
 import { mediaService } from '../services/mediaService'
 import { useModalDialog } from '../../../ui/useModalDialog'
@@ -13,6 +15,22 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
   // Toasts would sit behind this modal dialog: a failed delete is shown in the confirm dialog.
   const [pendingDelete, setPendingDelete] = useState(null)
   const [deleteError, setDeleteError] = useState('')
+  const [replaying, setReplaying] = useState(null)
+  const navigate = useNavigate()
+  // Play a video as a live camera (the batch processing of uploads is unchanged).
+  const replay = async (item) => {
+    setReplaying(item.id)
+    setErrorMsg('')
+    try {
+      const camera = await replayAsLive(item)
+      onClose()
+      navigate(`/live?camera=${camera.id}`)
+    } catch (error) {
+      setErrorMsg(error.message || 'Không phát được video như livestream.')
+    } finally {
+      setReplaying(null)
+    }
+  }
 
   const fetchMedia = async () => {
     setLoading(true)
@@ -159,6 +177,18 @@ export function MediaLibraryModal({ isOpen, onClose, onSelectMedia }) {
                     >
                       Chọn
                     </button>
+                    {item.media_type === 'video' && (
+                      <button
+                        type="button"
+                        disabled={replaying !== null}
+                        onClick={() => replay(item)}
+                        className="p-1.5 text-slate-600 hover:text-violet-700 rounded-lg hover:bg-violet-50 border border-slate-200 hover:border-violet-200 transition-colors cursor-pointer flex items-center gap-1 text-xs px-2 disabled:opacity-50"
+                        title="Phát video như một camera livestream: nhận diện theo thời gian thực trên trang Camera live"
+                      >
+                        <MaterialIcon name={replaying === item.id ? 'progress_activity' : 'live_tv'} className={`text-base text-violet-600 ${replaying === item.id ? 'animate-spin' : ''}`} />
+                        <span className="hidden sm:inline font-medium">Phát như livestream</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => mediaService.downloadMedia(item.id, item.original_name).catch((error) => setErrorMsg(error.message || 'Không tải được tệp. Vui lòng thử lại.'))}

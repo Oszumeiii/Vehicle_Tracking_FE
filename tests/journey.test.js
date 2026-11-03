@@ -97,3 +97,13 @@ test('footage times are entered and shown in Brasília time by default', () => {
   assert.equal(zonedTime('2026-03-01T14:00:05Z'), '11:00:05')
   assert.equal(zonedTime('2026-03-01T14:00:05Z', 'Asia/Ho_Chi_Minh'), '21:00:05')
 })
+
+test('an upload played once stops at its end; demo files wrap around', async () => {
+  const { demoTarget } = await import('../src/lib/livePlayback.js')
+  const at = '2026-03-01T14:00:00.000Z'
+  const later = Date.parse(at) + 30_000
+  assert.equal(demoTarget({ position_seconds: 50, position_at: at, duration: 60 }, later), 20)
+  assert.equal(demoTarget({ position_seconds: 50, position_at: at, duration: 60, loop: true }, later), 20)
+  assert.equal(demoTarget({ position_seconds: 50, position_at: at, duration: 60, loop: false }, later), 60)
+  assert.equal(demoTarget({ position_seconds: 10, position_at: at, duration: 60, loop: false }, later), 40)
+})

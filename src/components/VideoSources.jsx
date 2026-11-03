@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { listVideos, setVideoPlaceTime } from '../api/live.js'
+import { useNavigate } from 'react-router-dom'
+import { listVideos, replayAsLive, setVideoPlaceTime } from '../api/live.js'
 import { BRAZIL_TZ, TIME_ZONES, isoToZoned, locationBody, zonedClock, zonedToIso } from '../lib/journey.js'
 import { Badge, Button } from '../ui'
 import { LocationEditor } from './LocationEditor.jsx'
@@ -73,6 +74,19 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
   const [videos, setVideos] = useState(null)
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
+  const [starting, setStarting] = useState(null)
+  const navigate = useNavigate()
+  const replay = async (video) => {
+    setStarting(video.id)
+    setError('')
+    try {
+      const camera = await replayAsLive(video)
+      navigate(`/live?camera=${camera.id}`)
+    } catch (replayError) {
+      setError(replayError.message)
+      setStarting(null)
+    }
+  }
   useEffect(() => {
     let cancelled = false
     listVideos()
@@ -82,10 +96,12 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
       cancelled = true
     }
   }, [])
-  if (error) return <p className="live-error">{error}</p>
+  if (error && !videos) return <p className="live-error">{error}</p>
   if (!videos) return <p className="live-muted">Đang tải danh sách video…</p>
   if (!videos.length) return <p className="live-muted">Chưa có video upload nào.</p>
   return (
+    <>
+    {error && <p className="live-error" role="alert">{error}</p>}
     <ul className="video-sources">
       {videos.map((video) => (
         <li key={video.id}>
@@ -96,7 +112,10 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
               {video.location ? <Badge tone="info">{video.location.name || `${video.location.latitude}, ${video.location.longitude}`}</Badge> : <Badge>Chưa có vị trí</Badge>}
               <span className="live-muted">tải lên {new Date(video.uploaded_at).toLocaleDateString('vi-VN')}</span>
             </span>
-            <Button onClick={() => setEditing(editing === video.id ? null : video.id)} size="sm" variant="secondary">{editing === video.id ? 'Đóng' : 'Khai báo'}</Button>
+            <span className="video-source-actions">
+              <Button disabled={starting !== null} icon="live_tv" loading={starting === video.id} onClick={() => replay(video)} size="sm" title="Phát video như một camera livestream: nhận diện theo thời gian thực trên trang Camera live" variant="secondary">Phát như livestream</Button>
+              <Button onClick={() => setEditing(editing === video.id ? null : video.id)} size="sm" variant="secondary">{editing === video.id ? 'Đóng' : 'Khai báo'}</Button>
+            </span>
           </div>
           {editing === video.id && (
             <VideoForm
@@ -113,5 +132,6 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
         </li>
       ))}
     </ul>
+    </>
   )
 }

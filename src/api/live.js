@@ -114,6 +114,12 @@ export async function cameraResults(cameraId, { plate = '', sightings = false, l
 /** Where a plate went: one point per sighting across cameras, legs between them and a summary. */
 export const plateJourney = (plate, options) => request(journeyPath(plate, options))
 
+/** Uploaded videos, newest first, with when (recorded_at) and where (location) they were filmed. */
+export const listVideos = async () => (await request('/api/v2/media?limit=200')).items.filter((m) => m.media_type === 'video')
+
+/** Set when and where a video was filmed (each null clears it); dated videos join journeys. */
+export const setVideoPlaceTime = (id, changes) => request(`/api/v2/media/${id}`, { method: 'PATCH', body: changes })
+
 /** Detection evidence of one result: crops and the keyframe that is still stored. */
 export const resultDetail = (resultId) => request(`/api/v2/recognition-results/${resultId}`)
 

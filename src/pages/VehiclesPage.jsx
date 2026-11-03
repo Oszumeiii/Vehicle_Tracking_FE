@@ -63,7 +63,7 @@ export function VehiclesPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value.toUpperCase())}
-                placeholder="Nhập biển số xe cần lọc (ví dụ: 43A-123.45)..."
+                placeholder="Nhập biển số xe cần lọc (ví dụ: ABC1D23)..."
                 className="w-full pl-9 pr-4 py-1.5 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-500 focus:bg-white transition-all"
               />
             </div>

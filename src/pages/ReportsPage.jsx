@@ -75,7 +75,7 @@ export function ReportsPage() {
       <form key={`${filters.search}:${filters.status}`} onSubmit={applyFilters} aria-label="Lọc kết quả" className="bg-white border border-slate-200 rounded-xl p-4 mb-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1.5 basis-full sm:basis-auto flex-1 min-w-0 text-sm font-medium">
           Tìm biển số
-          <input name="plate" defaultValue={filters.search} autoComplete="off" spellCheck={false} placeholder="VD: 43A-123.45" className="w-full min-w-0 h-11 px-3 border border-slate-300 rounded-lg font-mono uppercase" />
+          <input name="plate" defaultValue={filters.search} autoComplete="off" spellCheck={false} placeholder="VD: ABC1D23" className="w-full min-w-0 h-11 px-3 border border-slate-300 rounded-lg font-mono uppercase" />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Trạng thái duyệt

@@ -22,7 +22,7 @@ export function TacticalQueryBar({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(200px,1.2fr)_minmax(140px,.7fr)_auto] sm:items-end">
         <label className="min-w-0 space-y-1.5 text-xs font-semibold text-secondary">
           <span className="block">Biển số cần tìm</span>
-          <input name="plate" value={targetPlate} onChange={(event) => onTargetPlateChange(event.target.value.toUpperCase())} placeholder="VD: 43A-123.45" autoComplete="off" spellCheck={false} className={`${controlClass} font-mono font-semibold tracking-wide`} />
+          <input name="plate" value={targetPlate} onChange={(event) => onTargetPlateChange(event.target.value.toUpperCase())} placeholder="VD: ABC1D23" autoComplete="off" spellCheck={false} className={`${controlClass} font-mono font-semibold tracking-wide`} />
         </label>
         <label className="min-w-0 space-y-1.5 text-xs font-semibold text-secondary">
           <span className="block">Chế độ phân tích</span>

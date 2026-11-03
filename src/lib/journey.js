@@ -1,15 +1,68 @@
 // Journeys of a plate across cameras (GET /plates/{plate}/journey): query building and wording.
 
-/** Default map centre (Da Nang) when no camera has a location yet. */
-export const DEFAULT_CENTER = [16.0544, 108.2022]
+/**
+ * Default map centre when no camera has a location yet: Balneário Camboriú (SC, Brazil), where
+ * the project's cameras are. The recognition model reads Brazilian plates (ICPR LRLPR).
+ */
+export const DEFAULT_CENTER = [-26.9906, -48.6348]
+
+/** Time zones offered for footage times and for showing journey times. */
+export const TIME_ZONES = [
+  { id: 'America/Sao_Paulo', label: 'Giờ Brasília (UTC−3)', offset: '-03:00' },
+  { id: 'Asia/Ho_Chi_Minh', label: 'Giờ Việt Nam (UTC+7)', offset: '+07:00' },
+  { id: 'UTC', label: 'UTC', offset: 'Z' },
+]
+export const BRAZIL_TZ = TIME_ZONES[0].id
+
+/** "dd/mm hh:mm:ss" of an instant in a time zone (default: Brasília). */
+export const zonedClock = (iso, timeZone = BRAZIL_TZ) =>
+  new Date(iso).toLocaleString('vi-VN', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' })
+
+/** "hh:mm:ss" of an instant in a time zone (default: Brasília). */
+export const zonedTime = (iso, timeZone = BRAZIL_TZ) =>
+  new Date(iso).toLocaleTimeString('vi-VN', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+/** ISO instant of a <input type="datetime-local"> value read in a zone of TIME_ZONES; null if empty. */
+export function zonedToIso(local, zoneId = BRAZIL_TZ) {
+  if (!local) return null
+  const zone = TIME_ZONES.find((z) => z.id === zoneId) || TIME_ZONES[0]
+  const withSeconds = local.length === 16 ? `${local}:00` : local
+  return new Date(`${withSeconds}${zone.offset}`).toISOString()
+}
+
+/** The datetime-local value ("YYYY-MM-DDTHH:mm:ss") of an instant in a zone of TIME_ZONES. */
+export function isoToZoned(iso, zoneId = BRAZIL_TZ) {
+  if (!iso) return ''
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: zoneId, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+  )
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`
+}
+
+/**
+ * Brazilian plates of one vehicle before and after the Mercosul conversion: the old plate's
+ * fifth character (a digit d) becomes the letter 'A'+d (ABC1234 -> ABC1C34).
+ */
+export function isMercosulPair(a, b) {
+  const x = cleanPlate(a), y = cleanPlate(b)
+  if (x.length !== 7 || y.length !== 7 || x === y) return false
+  if (x.slice(0, 4) !== y.slice(0, 4) || x.slice(5) !== y.slice(5)) return false
+  const digit = (c) => (/[0-9]/.test(c) ? Number(c) : /[A-J]/.test(c) ? c.charCodeAt(0) - 65 : -1)
+  return x[4] !== y[4] && digit(x[4]) >= 0 && digit(x[4]) === digit(y[4])
+}
+
+/** "Mercosul ↔ biển cũ" when the read is the other form of the query; else "khác N ký tự". */
+export const matchText = (query, plate, distance) => (isMercosulPair(query, plate) ? 'biển cũ ↔ Mercosul' : distanceText(distance))
 
 /** Normalise a typed plate the way the API does: uppercase without spaces, hyphens or dots. */
 export const cleanPlate = (text) => String(text || '').toUpperCase().replace(/[\s.-]+/g, '')
 
-/** API path of a journey; from/to are Date or ISO strings (optional). */
-export function journeyPath(plate, { fuzzy = false, from, to } = {}) {
+/** API path of a journey; sources 'all' | 'live' | 'upload'; from/to are Date or ISO strings (optional). */
+export function journeyPath(plate, { fuzzy = false, sources = 'all', from, to } = {}) {
   const query = new URLSearchParams()
   if (fuzzy) query.set('match', 'fuzzy')
+  if (sources && sources !== 'all') query.set('sources', sources)
   if (from) query.set('captured_from', new Date(from).toISOString())
   if (to) query.set('captured_to', new Date(to).toISOString())
   const tail = query.toString()

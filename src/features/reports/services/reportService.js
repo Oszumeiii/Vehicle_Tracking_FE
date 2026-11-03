@@ -10,10 +10,11 @@ export const reportService = {
     return (await reportService.getCasePage(options)).items
   },
 
-  async getCasePage({ search = '', status = 'all', limit = 25, offset = 0, signal } = {}) {
+  // match: 'contains' (default), 'exact' or 'fuzzy' (look-alike misreads, nearest first).
+  async getCasePage({ search = '', status = 'all', match = 'contains', limit = 25, offset = 0, signal } = {}) {
     const cleanPlate = search.trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
-    if (cleanPlate) { params.set('plate', cleanPlate); params.set('match', 'contains') }
+    if (cleanPlate) { params.set('plate', cleanPlate); params.set('match', match) }
     if (status !== 'all') params.set('review_status', status === 'verified' ? 'confirmed' : status)
     const data = await http(`/recognition-results?${params}`, { signal })
     const appearances = data.items || []
@@ -41,6 +42,8 @@ export const reportService = {
       return {
         id: item.id ? `#SIGHT-${item.id.substring(0, 8)}` : `#TRK-${idx + 1}`,
         rawId: item.id,
+        origin: item.origin,
+        matchDistance: item.match_distance ?? null,
         revision: item.revision || 0,
         jobId: item.job_id,
         mediaId: item.media_id,

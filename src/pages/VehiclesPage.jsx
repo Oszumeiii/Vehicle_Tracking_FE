@@ -1,5 +1,6 @@
 import { Badge, ErrorState } from '../ui'
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useTabNavigate } from '../app/useTabNavigate'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 import { reportService } from '../features/reports/services/reportService'
@@ -9,6 +10,8 @@ export function VehiclesPage() {
   const onTabChange = useTabNavigate()
   const [vehicles, setVehicles] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [match, setMatch] = useState('contains')
+  const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -18,7 +21,7 @@ export function VehiclesPage() {
     const timer = setTimeout(() => {
       setLoading(true)
       setError(null)
-      reportService.getCases({ search: searchQuery, limit: 100 }).then((data) => {
+      reportService.getCases({ search: searchQuery, match, limit: 100 }).then((data) => {
         if (isMounted) {
           setVehicles(data || [])
           setLoading(false)
@@ -29,7 +32,7 @@ export function VehiclesPage() {
       isMounted = false
       clearTimeout(timer)
     }
-  }, [searchQuery, retry])
+  }, [searchQuery, match, retry])
 
   return (
     <div className="flex-1 min-h-0 flex flex-col p-6 overflow-y-auto bg-[#f8fafc] font-body-md text-on-surface">
@@ -64,6 +67,17 @@ export function VehiclesPage() {
                 className="w-full pl-9 pr-4 py-1.5 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-500 focus:bg-white transition-all"
               />
             </div>
+            <select
+              aria-label="Cách so khớp biển số"
+              value={match}
+              onChange={(e) => setMatch(e.target.value)}
+              className="py-1.5 px-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+              title="Gần đúng: tìm cả biển bị đọc sai 1–2 ký tự dễ nhầm (0/D, 8/B, 5/S, 1/I, 2/Z, 6/G)"
+            >
+              <option value="contains">Chứa chuỗi</option>
+              <option value="exact">Chính xác</option>
+              <option value="fuzzy">Gần đúng</option>
+            </select>
             {searchQuery && (
               <button
                 type="button"
@@ -122,6 +136,7 @@ export function VehiclesPage() {
                           <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded tracking-wider">
                             {v.plate}
                           </span>
+                          {v.matchDistance ? <Badge tone="warning" className="ml-2">khác {v.matchDistance} ký tự</Badge> : null}
                         </td>
                         <td className="py-3 px-4">
                           <span className="font-mono text-slate-700 font-semibold text-xs bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
@@ -156,6 +171,17 @@ export function VehiclesPage() {
                               <span>Tải ảnh</span>
                             </button>
 
+                            {v.origin === 'live' && (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/journey?plate=${encodeURIComponent(v.plate)}`)}
+                                className="inline-flex items-center gap-1 text-xs text-slate-700 bg-white hover:bg-blue-50 hover:text-blue-700 border border-slate-200 font-semibold px-2 py-1.5 rounded-lg shadow-xs transition-colors cursor-pointer"
+                                title="Xem xe này đã đi qua những camera nào"
+                              >
+                                <MaterialIcon name="route" className="text-sm text-blue-600" />
+                                <span>Hành trình</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onTabChange && onTabChange('dashboard', {

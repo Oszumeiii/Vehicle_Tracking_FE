@@ -80,7 +80,7 @@ Trang **Truy vết hành trình** (`/journey?plate=…&fuzzy=1&range=7d`, cần 
 - Bật **Gần đúng** để theo được cả biển bị đọc sai 1–2 ký tự dễ nhầm, và biển cũ ↔ Mercosul của cùng xe (`ABC1234` ~ `ABC1C34`). Trang **Phương tiện** cũng có lựa chọn Chứa / Chính xác / Gần đúng và nút **Hành trình** cho kết quả live.
 - Bản đồ dùng Leaflet, được tải lười thành chunk riêng. Tile mặc định lấy từ `tile.openstreetmap.de` (không cần khóa; một số mạng chặn `tile.openstreetmap.org`). Đổi bằng `VITE_MAP_TILE_URL` và `VITE_MAP_ATTRIBUTION`.
 
-**Nhật ký truy cập** (Cài đặt, chỉ admin): xem ai đăng nhập, tra cứu biển nào, xem hành trình hay bằng chứng nào, xuất hay xóa dữ liệu; lọc theo hành động và ngày (`GET /api/v2/audit-logs`).
+**Nhật ký truy cập** (Cài đặt, chỉ admin): xem ai đăng nhập, tra cứu biển nào, xem hành trình nào, duyệt, xuất hay xóa dữ liệu; lọc theo hành động và ngày (`GET /api/v2/audit-logs`).
 
 Stream sự kiện được đọc bằng `fetch` (vì `EventSource` không gửi được header Bearer) và tự nối lại bằng `Last-Event-ID`. Vite dev proxy chuyển SSE bình thường; khi triển khai sau reverse proxy cần tắt buffer cho `/api/v2/live-events/stream`.
 

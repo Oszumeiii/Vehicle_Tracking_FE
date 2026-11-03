@@ -7,6 +7,7 @@ const LiveTrackingPage = lazy(() => import('../pages/LiveTrackingPage'))
 export const ReportsPage = lazy(() => import('../pages/ReportsPage'))
 export const SettingsPage = lazy(() => import('../pages/SettingsPage'))
 export const VehiclesPage = lazy(() => import('../pages/VehiclesPage'))
+export const JourneyPage = lazy(() => import('../pages/JourneyPage'))
 export const LiveToolsPage = lazy(() => import('../pages/LiveToolsPage').then((module) => ({ default: module.LiveToolsPage })))
 
 export function LoginRoute() {

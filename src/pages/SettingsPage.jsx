@@ -3,6 +3,8 @@ import { SearchDisplaySettingsSection } from '../features/settings/components/Se
 import { StorageSettingsSection } from '../features/settings/components/StorageSettingsSection'
 import { AccountSettingsSection } from '../features/settings/components/AccountSettingsSection'
 import { SettingsActionFooter } from '../features/settings/components/SettingsActionFooter'
+import { AuditLogSection } from '../features/settings/components/AuditLogSection'
+import { useAuth } from '../features/auth/hooks/useAuth'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 
 import { readDisplaySettings, SETTINGS_STORAGE_KEY } from '../lib/displaySettings'
@@ -14,6 +16,7 @@ import { useToast } from '../ui'
 export function SettingsPage() {
   const [initial] = useState(readDisplaySettings)
   const toast = useToast()
+  const { user } = useAuth()
   const [topK, setTopK] = useState(() => initial.topK || '5')
   const [autoplayNext, setAutoplayNext] = useState(() => initial.autoplayNext ?? true)
   const isSaving = false
@@ -92,6 +95,8 @@ export function SettingsPage() {
               onSaveSettings={handleSaveSettings}
               onResetDefaults={handleResetDefaults}
             />
+
+            {user?.role === 'admin' && <AuditLogSection />}
           </div>
     </div>
   )

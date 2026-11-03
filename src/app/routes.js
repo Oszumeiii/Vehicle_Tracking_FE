@@ -4,6 +4,7 @@ export const NAV_ITEMS = [
   { to: '/live', label: 'Camera live', icon: 'videocam' },
   { to: '/results', label: 'Kết quả & duyệt', icon: 'fact_check' },
   { to: '/vehicles', label: 'Phương tiện', icon: 'directions_car' },
+  { to: '/journey', label: 'Truy vết hành trình', icon: 'route' },
   { to: '/evaluation', label: 'Gán nhãn', icon: 'label' },
   { to: '/settings', label: 'Cài đặt', icon: 'settings' },
 ]
@@ -14,6 +15,7 @@ export const TAB_ROUTES = {
   live: '/live',
   labeling: '/evaluation',
   vehicles: '/vehicles',
+  journey: '/journey',
   reports: '/results',
   settings: '/settings',
 }

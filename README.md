@@ -68,6 +68,18 @@ Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cầ
 - **Lịch sử:** kết quả đã lưu của camera, gộp theo lượt xuất hiện (`group_by=sighting`), lọc theo biển đang tìm.
 - **Vùng loại trừ:** kéo chuột trên khung hình mới nhất của camera để khoanh biển tên đường hoặc bảng cố định; áp dụng từ phiên kế tiếp.
 - **Watchlist:** thêm hoặc bỏ biển theo dõi; khi camera đọc được biển đó sẽ hiện cảnh báo (có tùy chọn âm báo).
+- **Vị trí:** bấm lên bản đồ (hoặc nhập tọa độ) để đặt vị trí, tên địa điểm và hướng quay của camera. Form thêm camera cũng có nút **Chọn vị trí**.
+
+## Truy vết hành trình
+
+Trang **Truy vết hành trình** (`/journey?plate=…&fuzzy=1&range=7d`, cần backend có migration `0013`) gọi `GET /api/v2/plates/{plate}/journey`:
+
+- Bên trái là dòng thời gian các lượt xe đi qua từng camera: giờ, địa điểm, số lần đọc, ảnh crop. Giữa hai lượt có thời gian, khoảng cách, tốc độ, kèm nhãn đỏ khi chặng vô lý (quá nhanh hoặc hai camera thấy cùng lúc). Bấm một lượt để mở bằng chứng.
+- Bên phải là bản đồ: camera xe đã đi qua được đánh số theo thứ tự, nối bằng đường đi; các camera khác hiện màu xám.
+- Bật **Gần đúng** để theo được cả biển bị đọc sai 1–2 ký tự dễ nhầm. Trang **Phương tiện** cũng có lựa chọn Chứa / Chính xác / Gần đúng và nút **Hành trình** cho kết quả live.
+- Bản đồ dùng Leaflet, được tải lười thành chunk riêng. Tile mặc định lấy từ `tile.openstreetmap.de` (không cần khóa; một số mạng chặn `tile.openstreetmap.org`). Đổi bằng `VITE_MAP_TILE_URL` và `VITE_MAP_ATTRIBUTION`.
+
+**Nhật ký truy cập** (Cài đặt, chỉ admin): xem ai đăng nhập, tra cứu biển nào, xem hành trình hay bằng chứng nào, xuất hay xóa dữ liệu; lọc theo hành động và ngày (`GET /api/v2/audit-logs`).
 
 Stream sự kiện được đọc bằng `fetch` (vì `EventSource` không gửi được header Bearer) và tự nối lại bằng `Last-Event-ID`. Vite dev proxy chuyển SSE bình thường; khi triển khai sau reverse proxy cần tắt buffer cho `/api/v2/live-events/stream`.
 

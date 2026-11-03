@@ -1,6 +1,7 @@
 import { ApiError, request } from './client.js'
 import { tokenUrl } from '../lib/http.js'
 import { CONFIDENCE_STATUS } from '../lib/labels.js'
+import { journeyPath } from '../lib/journey.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
 
@@ -22,8 +23,11 @@ export const confidenceLabels = Object.fromEntries(Object.entries(CONFIDENCE_STA
 
 export const listCameras = async () => (await request('/api/v2/stream-sources?limit=200')).items
 
-export const createCamera = (name, url) =>
-  request('/api/v2/stream-sources', { method: 'POST', body: { name, url } })
+// location: {latitude, longitude, name?, heading?} or null/undefined (not set).
+const withLocation = (body, location) => (location ? { ...body, location } : body)
+
+export const createCamera = (name, url, location) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: withLocation({ name, url }, location) })
 
 /** Videos an administrator can replay as a demo camera; null for other users. */
 export async function listDemoVideos() {
@@ -35,12 +39,15 @@ export async function listDemoVideos() {
   }
 }
 
-export const createDemoCamera = (name, path) =>
-  request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'file', path } })
+export const createDemoCamera = (name, path, location) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: withLocation({ name, source_type: 'file', path }, location) })
 
 /** An IP camera; the API keeps the URL's password and returns it as ***. */
-export const createRtspCamera = (name, url) =>
-  request('/api/v2/stream-sources', { method: 'POST', body: { name, source_type: 'rtsp', url } })
+export const createRtspCamera = (name, url, location) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: withLocation({ name, source_type: 'rtsp', url }, location) })
+
+/** Set (or with null clear) where a camera is. */
+export const setCameraLocation = (id, location) => updateCamera(id, { location })
 
 export const updateCamera = (id, changes) =>
   request(`/api/v2/stream-sources/${id}`, { method: 'PATCH', body: changes })
@@ -103,6 +110,9 @@ export async function cameraResults(cameraId, { plate = '', sightings = false, l
   if (sightings) query.set('group_by', 'sighting')
   return request(`/api/v2/recognition-results?${query}`)
 }
+
+/** Where a plate went: one point per sighting across cameras, legs between them and a summary. */
+export const plateJourney = (plate, options) => request(journeyPath(plate, options))
 
 /** Detection evidence of one result: crops and the keyframe that is still stored. */
 export const resultDetail = (resultId) => request(`/api/v2/recognition-results/${resultId}`)

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { editDistance, normalizePlate } from '../api/extractFrames.js'
-import { ACTIVE, addWatch, cameraResults, createCamera, createDemoCamera, createRtspCamera, deleteCamera, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
+import { ACTIVE, addWatch, cameraResults, createCamera, createDemoCamera, createRtspCamera, deleteCamera, setCameraLocation, listCameras, listDemoVideos, listWatchlist, recordingCoverage, recordingPath, removeWatch, sessionLabels, setAlwaysOn, startSession, stopSession, videoSrc } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import Icon from './Icon.jsx'
 import LiveFeed from './LiveFeed.jsx'
 import LivePlayer from './LivePlayer.jsx'
 import PipelineView from './PipelineView.jsx'
 import ZoneEditor from './ZoneEditor.jsx'
+import { LocationEditor } from './LocationEditor.jsx'
+import { locationBody } from '../lib/journey.js'
 import { traceEntry } from '../lib/pipelineText.js'
 
 const FEED_SIZE = 60
@@ -49,8 +51,10 @@ function beep() {
 
 const RTSP = '__rtsp'
 
-function CameraForm({ onCreated }) {
+function CameraForm({ onCreated, cameras }) {
   const [name, setName] = useState('')
+  const [location, setLocation] = useState(null)
+  const [placing, setPlacing] = useState(false)
   const [url, setUrl] = useState('')
   // '' YouTube Live, RTSP an IP camera, otherwise the demo video path.
   const [demo, setDemo] = useState('')
@@ -63,12 +67,15 @@ function CameraForm({ onCreated }) {
     event.preventDefault()
     setError('')
     try {
-      const create = demo === RTSP ? () => createRtspCamera(name.trim(), url.trim())
-        : demo ? () => createDemoCamera(name.trim(), demo) : () => createCamera(name.trim(), url.trim())
+      const where = locationBody(location)
+      const create = demo === RTSP ? () => createRtspCamera(name.trim(), url.trim(), where)
+        : demo ? () => createDemoCamera(name.trim(), demo, where) : () => createCamera(name.trim(), url.trim(), where)
       onCreated(await create())
       setName('')
       setUrl('')
       setDemo('')
+      setLocation(null)
+      setPlacing(false)
     } catch (createError) {
       setError(createError.message)
     }
@@ -86,9 +93,42 @@ function CameraForm({ onCreated }) {
         <input aria-label="URL camera RTSP" autoComplete="off" onChange={(event) => setUrl(event.target.value)}
           pattern="rtsps?://.+" placeholder="rtsp://user:mật-khẩu@192.168.1.10:554/stream" required title="URL bắt đầu bằng rtsp:// hoặc rtsps://" value={url} />
       )}
+      <button className="live-link" onClick={() => setPlacing((open) => !open)} type="button">
+        {locationBody(location) ? `Vị trí: ${location.name || `${location.latitude}, ${location.longitude}`}` : 'Chọn vị trí (tùy chọn)'}
+      </button>
+      {placing && <LocationEditor cameras={cameras} height={240} onChange={setLocation} value={location} />}
       <button className="live-button primary" type="submit"><Icon name="video" size={14} />Thêm camera</button>
       {error && <span className="live-error">{error}</span>}
     </form>
+  )
+}
+
+/** Where the camera is, for journeys on the map; changes apply at once (not only to the next session). */
+function CameraLocation({ camera, cameras, onSaved }) {
+  const [value, setValue] = useState(camera.location ? { ...camera.location, name: camera.location.name || '' } : null)
+  const [state, setState] = useState('')
+  const save = async (location) => {
+    setState('saving')
+    try {
+      onSaved(await setCameraLocation(camera.id, location))
+      if (!location) setValue(null)
+      setState('saved')
+    } catch (error) {
+      setState(error.message)
+    }
+  }
+  const body = locationBody(value)
+  return (
+    <div className="camera-location">
+      <p className="live-muted">Vị trí dùng để vẽ hành trình của xe qua các camera trên trang "Truy vết hành trình".</p>
+      <LocationEditor cameras={cameras.filter((c) => c.id !== camera.id)} onChange={(next) => { setValue(next); setState('') }} value={value} />
+      <div className="live-actions">
+        <button className="live-button primary" disabled={!body || state === 'saving'} onClick={() => save(body)} type="button">Lưu vị trí</button>
+        {camera.location && <button className="live-link" disabled={state === 'saving'} onClick={() => save(null)} type="button">Xóa vị trí</button>}
+        {state === 'saved' && <span className="live-muted" role="status">Đã lưu.</span>}
+        {state && !['saved', 'saving'].includes(state) && <span className="live-error">{state}</span>}
+      </div>
+    </div>
   )
 }
 
@@ -362,7 +402,7 @@ function LiveWorkspace({ licensePlate }) {
           </button>
         ))}
         {!cameras.length && <p className="live-muted">Chưa có camera. Thêm một URL YouTube Live bên dưới.</p>}
-        <CameraForm onCreated={(created) => { setCameras((list) => [created, ...list]); selectCamera(created) }} />
+        <CameraForm cameras={cameras} onCreated={(created) => { setCameras((list) => [created, ...list]); selectCamera(created) }} />
       </aside>
 
       {camera ? (
@@ -403,7 +443,7 @@ function LiveWorkspace({ licensePlate }) {
             : <p className="live-muted">Trình phát chạy lệch nhận diện vài giây. Giờ của biển số là giờ của luồng khi xác định được.</p>}
 
           <div className="source-tabs live-tabs" role="tablist">
-            {[['feed', 'Biển số real-time'], ['pipeline', 'Quá trình xử lý'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['watchlist', 'Watchlist']].map(([key, label]) => (
+            {[['feed', 'Biển số real-time'], ['pipeline', 'Quá trình xử lý'], ['history', 'Lịch sử'], ...(camera.source_type === 'file' ? [] : [['recording', 'Bản ghi']]), ['zones', 'Vùng loại trừ'], ['location', 'Vị trí'], ['watchlist', 'Watchlist']].map(([key, label]) => (
               <button aria-selected={tab === key} className={tab === key ? 'active' : ''} key={key} onClick={() => setTab(key)} role="tab" type="button">{label}</button>
             ))}
           </div>
@@ -412,6 +452,7 @@ function LiveWorkspace({ licensePlate }) {
           {tab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={hasRecording ? openRecording : undefined} plate={target} />}
           {tab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
           {tab === 'zones' && <ZoneEditor camera={camera} key={camera.id} onSaved={replaceCamera} />}
+          {tab === 'location' && <CameraLocation camera={camera} cameras={cameras} key={camera.id} onSaved={replaceCamera} />}
           {tab === 'watchlist' && <Watchlist />}
         </section>
       ) : (

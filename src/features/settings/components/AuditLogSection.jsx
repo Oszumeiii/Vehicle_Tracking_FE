@@ -35,7 +35,7 @@ export function AuditLogSection() {
   return (
     <Card icon="policy" title="Nhật ký truy cập">
       <p className="text-sm text-slate-500 mb-3">
-        Ghi lại đăng nhập, tra cứu biển số, xem hành trình và bằng chứng, xuất dữ liệu, thay đổi camera, watchlist và tài khoản. Không lưu mật khẩu hay token.
+        Ghi lại đăng nhập, tra cứu biển số, xem hành trình, duyệt và xuất dữ liệu, thay đổi camera, watchlist và tài khoản. Không lưu mật khẩu hay token.
       </p>
       <div className="audit-filters">
         <select aria-label="Lọc theo hành động" onChange={(e) => { setAction(e.target.value); setOffset(0) }} value={action}>

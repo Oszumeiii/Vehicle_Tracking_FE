@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = {
   'journey.view': 'Xem hành trình',
   'job.export': 'Xuất CSV',
   'job.delete': 'Xóa job',
+  'media.update': 'Khai thời điểm/vị trí video',
   'media.delete': 'Xóa video/ảnh',
   'camera.create': 'Thêm camera',
   'camera.update': 'Sửa camera',
@@ -35,7 +36,7 @@ export const AUDIT_FILTERS = [
   ['watchlist.', 'Watchlist'],
   ['user.', 'Tài khoản'],
   ['job.', 'Job (xuất / xóa)'],
-  ['media.delete', 'Xóa video/ảnh'],
+  ['media.', 'Video upload (khai báo / xóa)'],
 ]
 
 export const auditActionLabel = (action) => AUDIT_ACTIONS[action] || action
@@ -54,6 +55,7 @@ const FIELDS = {
   role: 'quyền',
   is_active: 'trạng thái',
   password: 'mật khẩu',
+  recorded_at: 'thời điểm quay',
 }
 
 /** A short Vietnamese summary of an entry's details. */

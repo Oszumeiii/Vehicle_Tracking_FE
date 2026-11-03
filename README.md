@@ -76,7 +76,8 @@ Trang **Truy vết hành trình** (`/journey?plate=…&fuzzy=1&range=7d`, cần 
 
 - Bên trái là dòng thời gian các lượt xe đi qua từng camera: giờ, địa điểm, số lần đọc, ảnh crop. Giữa hai lượt có thời gian, khoảng cách, tốc độ, kèm nhãn đỏ khi chặng vô lý (quá nhanh hoặc hai camera thấy cùng lúc). Bấm một lượt để mở bằng chứng.
 - Bên phải là bản đồ: camera xe đã đi qua được đánh số theo thứ tự, nối bằng đường đi; các camera khác hiện màu xám.
-- Bật **Gần đúng** để theo được cả biển bị đọc sai 1–2 ký tự dễ nhầm. Trang **Phương tiện** cũng có lựa chọn Chứa / Chính xác / Gần đúng và nút **Hành trình** cho kết quả live.
+- Nguồn gồm camera live và **video upload đã khai thời điểm quay** (mục "Video upload" ở cuối trang: nhập giờ của khung hình đầu tiên theo giờ Brasília hoặc múi khác, và vị trí quay; có thể lấy vị trí của một camera). Giờ hiển thị mặc định theo giờ Brasília vì camera và mô hình đều dùng cho biển số Brazil (bản đồ mở ở Balneário Camboriú).
+- Bật **Gần đúng** để theo được cả biển bị đọc sai 1–2 ký tự dễ nhầm, và biển cũ ↔ Mercosul của cùng xe (`ABC1234` ~ `ABC1C34`). Trang **Phương tiện** cũng có lựa chọn Chứa / Chính xác / Gần đúng và nút **Hành trình** cho kết quả live.
 - Bản đồ dùng Leaflet, được tải lười thành chunk riêng. Tile mặc định lấy từ `tile.openstreetmap.de` (không cần khóa; một số mạng chặn `tile.openstreetmap.org`). Đổi bằng `VITE_MAP_TILE_URL` và `VITE_MAP_ATTRIBUTION`.
 
 **Nhật ký truy cập** (Cài đặt, chỉ admin): xem ai đăng nhập, tra cứu biển nào, xem hành trình hay bằng chứng nào, xuất hay xóa dữ liệu; lọc theo hành động và ngày (`GET /api/v2/audit-logs`).

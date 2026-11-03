@@ -26,15 +26,15 @@ export function LocationEditor({ value, onChange, cameras = [], height = 320 }) 
       <div className="location-fields">
         <label>
           Vĩ độ
-          <input inputMode="decimal" onChange={(e) => set({ latitude: number(e.target.value) })} placeholder="16.0544" step="any" type="number" value={value?.latitude ?? ''} />
+          <input inputMode="decimal" onChange={(e) => set({ latitude: number(e.target.value) })} placeholder="-26.9925" step="any" type="number" value={value?.latitude ?? ''} />
         </label>
         <label>
           Kinh độ
-          <input inputMode="decimal" onChange={(e) => set({ longitude: number(e.target.value) })} placeholder="108.2022" step="any" type="number" value={value?.longitude ?? ''} />
+          <input inputMode="decimal" onChange={(e) => set({ longitude: number(e.target.value) })} placeholder="-48.6330" step="any" type="number" value={value?.longitude ?? ''} />
         </label>
         <label className="wide">
           Tên địa điểm
-          <input maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Ví dụ: Ngã tư Nguyễn Văn Linh – Hàm Nghi" value={value?.name ?? ''} />
+          <input maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Ví dụ: Av. Atlântica, Balneário Camboriú" value={value?.name ?? ''} />
         </label>
         <label>
           Hướng quay (°)

@@ -14,7 +14,7 @@ export function LiveToolsPage({ mode }) {
         <>
           <label className="flex flex-col gap-2 mb-4 max-w-md text-sm font-medium">
             Biển số cần tìm
-            <input className="h-11 rounded-lg border border-slate-300 px-3 py-2 font-mono" value={plate} onChange={(event) => setPlate(event.target.value.toUpperCase())} placeholder="VD: 43A-123.45" autoComplete="off" spellCheck={false} />
+            <input className="h-11 rounded-lg border border-slate-300 px-3 py-2 font-mono" value={plate} onChange={(event) => setPlate(event.target.value.toUpperCase())} placeholder="VD: ABC1D23" autoComplete="off" spellCheck={false} />
           </label>
           <LiveWorkspace licensePlate={plate} />
         </>

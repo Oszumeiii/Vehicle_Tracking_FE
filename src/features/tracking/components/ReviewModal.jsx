@@ -134,7 +134,7 @@ function ReviewForm({
                 id="review-plate" type="text"
                 value={correctedText}
                 onChange={(e) => setCorrectedText(e.target.value.toUpperCase())}
-                placeholder="Nhập biển số (ví dụ: 43A-123.45)..."
+                placeholder="Nhập biển số (ví dụ: ABC1D23)..."
                 autoFocus
                 className="w-full px-3 py-2 text-sm font-mono font-bold uppercase bg-slate-50 border border-slate-300 rounded-lg outline-none focus:border-blue-500 focus:bg-white transition-all tracking-wider"
               />

@@ -32,7 +32,7 @@ function SnapshotPlayer({ camera, running }) {
         <img alt={`Khung hình của biển số gần nhất trên ${camera.name}`} className="live-player" src={src} />
       ) : (
         <div className="live-player placeholder">
-          {running ? 'Đang chờ video từ camera…' : camera.source_type === 'rtsp' ? 'Camera IP chưa chạy.' : `Video demo: ${camera.url}. Bật phiên để xem.`}
+          {running ? 'Đang chờ video từ camera…' : camera.source_type === 'rtsp' ? 'Camera IP chưa chạy.' : camera.source_type === 'media' ? `Video upload: ${camera.url}. Bật phiên để phát như livestream.` : `Video demo: ${camera.url}. Bật phiên để xem.`}
         </div>
       )}
       {src && <span className="live-player-note">Khung hình của biển số gần nhất (chưa có video)</span>}
@@ -93,13 +93,13 @@ function HlsPlayer({ url, delay, onFailed }) {
 }
 
 /** The demo file itself, kept where the live process is (it replays the file at real speed). */
-function DemoPlayer({ url, view, stats }) {
+function DemoPlayer({ url, view, stats, upload }) {
   const ref = useRef(null)
   const latest = useRef(view)
   useEffect(() => {
     // Live stats arrive every couple of seconds; the view's position is the fallback.
     const position = demoPositionFromStats(stats)
-    latest.current = position?.position_seconds != null ? position : view
+    latest.current = position?.position_seconds != null ? { ...position, loop: view.loop } : view
   }, [stats, view])
   useEffect(() => {
     const video = ref.current
@@ -118,8 +118,10 @@ function DemoPlayer({ url, view, stats }) {
   }, [url])
   return (
     <div className="live-player-box">
-      <video autoPlay className="live-player" loop muted playsInline ref={ref} src={tokenUrl(url)} />
-      <span className="live-player-note">Video demo, đồng bộ với vị trí đang nhận diện</span>
+      <video autoPlay className="live-player" loop={view.loop !== false} muted playsInline ref={ref} src={tokenUrl(url)} />
+      <span className="live-player-note">
+        {upload ? `Video upload phát như livestream${view.loop === false ? ' (một lần)' : ' (lặp lại)'}` : 'Video demo'}, đồng bộ với vị trí đang nhận diện
+      </span>
     </div>
   )
 }
@@ -161,7 +163,7 @@ function LivePlayer({ camera, running, session }) {
     )
   }
   if (running && view?.kind === 'hls') return <HlsPlayer delay={view.delay_seconds} onFailed={onFailed} url={view.url} />
-  if (running && view?.kind === 'demo') return <DemoPlayer stats={session?.stats} url={view.url} view={view} />
+  if (running && view?.kind === 'demo') return <DemoPlayer stats={session?.stats} upload={camera.source_type === 'media'} url={view.url} view={view} />
   return <SnapshotPlayer camera={camera} running={running} />
 }
 

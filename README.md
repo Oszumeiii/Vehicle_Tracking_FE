@@ -68,6 +68,7 @@ Tab **Camera live** dùng các API live của backend (giai đoạn 3–5a, cầ
 - **Lịch sử:** kết quả đã lưu của camera, gộp theo lượt xuất hiện (`group_by=sighting`), lọc theo biển đang tìm.
 - **Vùng loại trừ:** kéo chuột trên khung hình mới nhất của camera để khoanh biển tên đường hoặc bảng cố định; áp dụng từ phiên kế tiếp.
 - **Watchlist:** thêm hoặc bỏ biển theo dõi; khi camera đọc được biển đó sẽ hiện cảnh báo (có tùy chọn âm báo).
+- **Phát video upload như livestream:** ở thư viện media (trang Tra cứu video) hoặc mục "Video upload" của trang Truy vết hành trình, bấm **Phát như livestream**: hệ thống tạo camera nguồn "Video đã upload", bật phiên và mở trang Camera live; video phát theo tốc độ thật qua đúng pipeline live (biển số real-time, Quá trình xử lý, watchlist). Mặc định phát một lần, công tắc **Lặp lại** để phát vòng. Form thêm camera cũng có nhóm nguồn "Video đã upload". Xử lý video theo lô vẫn như cũ.
 - **Vị trí:** bấm lên bản đồ (hoặc nhập tọa độ) để đặt vị trí, tên địa điểm và hướng quay của camera. Form thêm camera cũng có nút **Chọn vị trí**.
 
 ## Truy vết hành trình

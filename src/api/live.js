@@ -46,6 +46,22 @@ export const createDemoCamera = (name, path, location) =>
 export const createRtspCamera = (name, url, location) =>
   request('/api/v2/stream-sources', { method: 'POST', body: withLocation({ name, source_type: 'rtsp', url }, location) })
 
+/**
+ * A camera that replays an uploaded video as if it were live (same pipeline as a stream).
+ * loop=false plays it once: the session ends with the video.
+ */
+export const createMediaCamera = (name, mediaId, loop = false, location) =>
+  request('/api/v2/stream-sources', { method: 'POST', body: withLocation({ name, source_type: 'media', media_id: mediaId, loop }, location) })
+
+/** Play an uploaded video as a live camera: reuse its replay camera or create one, then start a session. */
+export async function replayAsLive(video, { loop = false } = {}) {
+  const cameras = await listCameras()
+  let camera = cameras.find((c) => c.source_type === 'media' && c.media_id === video.id)
+  if (!camera) camera = await createMediaCamera(`Phát lại: ${video.original_name}`, video.id, loop)
+  if (!camera.active_session) await startSession(camera.id)
+  return camera
+}
+
 /** Set (or with null clear) where a camera is. */
 export const setCameraLocation = (id, location) => updateCamera(id, { location })
 

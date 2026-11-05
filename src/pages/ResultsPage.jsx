@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useTabNavigate } from '../app/useTabNavigate'
+import { reportService } from '../features/reports/services/reportService'
+import { listCameras } from '../api/live.js'
+import { ResultDetail } from '../features/results/ResultDetail'
+import { reportCsv } from '../lib/reportCsv'
+import { REVIEW_STATUS } from '../lib/labels'
+import { formatDateTime, formatNumber, formatRelative, truncateMiddle } from '../lib/format'
+import {
+  Badge, Button, ConfidenceBadge, Drawer, EmptyState, ErrorState, EvidenceImage, Page, PlateBadge, PlateInput,
+  SegmentedControl, Select, SkeletonList, StatusBadge, Table, Td, Th, Toolbar, Tr, useShortcut,
+} from '../ui'
+import { useMediaQuery } from '../ui/useMediaQuery'
+import { STATUSES, readResultFilters, writeResultFilters } from '../lib/resultFilters'
+
+const PAGE_SIZE = 25
+
+function SourceCell({ item }) {
+  return (
+    <div className="min-w-0">
+      <p className="truncate text-base text-slate-800" title={item.videoSource}>{truncateMiddle(item.videoSource, 34)}</p>
+      <p className="text-sm text-slate-500">
+        {item.origin === 'live' ? 'Camera live' : <>Video tải lên · <span className="font-mono">{item.videoTimeFormatted}</span></>}
+      </p>
+    </div>
+  )
+}
+
+function WhenCell({ item }) {
+  if (!item.capturedAt) return <span className="text-slate-400">—</span>
+  return <span className="whitespace-nowrap text-sm text-slate-600" title={formatDateTime(item.capturedAt, { seconds: true })}>{formatRelative(item.capturedAt)}</span>
+}
+
+export function ResultsPage() {
+  const go = useTabNavigate()
+  const wide = useMediaQuery('(min-width: 1280px)')
+  const tablet = useMediaQuery('(min-width: 768px)')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filters = readResultFilters(searchParams)
+  const [plateDraft, setPlateDraft] = useState(filters.search)
+  const [appliedSearch, setAppliedSearch] = useState(filters.search)
+  // Back/forward or a link changed the plate in the URL: show it in the box.
+  if (filters.search !== appliedSearch) { setAppliedSearch(filters.search); setPlateDraft(filters.search) }
+  const [selectedId, setSelectedId] = useState(null)
+  const plateRef = useRef(null)
+
+  const update = useCallback((changes) => {
+    setSearchParams(writeResultFilters({ ...readResultFilters(searchParams), page: 1, ...changes }))
+    setSelectedId(null)
+  }, [searchParams, setSearchParams])
+
+  // Typing filters after a short pause; the URL keeps the applied value.
+  useEffect(() => {
+    if (plateDraft === filters.search) return undefined
+    const timer = setTimeout(() => update({ search: plateDraft.trim() }), 350)
+    return () => clearTimeout(timer)
+  }, [plateDraft, filters.search, update])
+
+  useShortcut('/', useCallback(() => plateRef.current?.focus(), []))
+
+  const query = useQuery({
+    queryKey: ['results', filters.search, filters.match, filters.status, filters.origin, filters.view, filters.page],
+    queryFn: ({ signal }) => reportService.getCasePage({
+      search: filters.search, match: filters.match, status: filters.status, origin: filters.origin,
+      groupBy: filters.view === 'plates' ? 'sighting' : undefined,
+      limit: PAGE_SIZE, offset: (filters.page - 1) * PAGE_SIZE, signal,
+    }),
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+  // Live rows carry only the camera id; show the camera's name instead of a generic "Camera live".
+  const cameras = useQuery({ queryKey: ['cameras'], queryFn: listCameras, staleTime: 60_000 })
+  const cameraNames = Object.fromEntries((cameras.data || []).map((camera) => [camera.id, camera.name]))
+  const items = (query.data?.items || []).map((item) => (item.origin === 'live' && cameraNames[item.streamSourceId] ? { ...item, videoSource: cameraNames[item.streamSourceId] } : item))
+  const total = query.data?.total ?? 0
+  const offset = (filters.page - 1) * PAGE_SIZE
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const selectedIndex = items.findIndex((item) => item.rawId === selectedId)
+  const selected = selectedIndex >= 0 ? items[selectedIndex] : null
+  const hasFilters = Boolean(filters.search || filters.status !== 'all' || filters.origin !== 'all')
+
+  const clearFilters = () => { setPlateDraft(''); setSearchParams(filters.view === 'plates' ? { view: 'plates' } : {}); setSelectedId(null) }
+  const openVideo = (item) => go('dashboard', {
+    jobId: item.jobId, mediaId: item.mediaId, appearanceId: item.rawId,
+    startSeconds: item.startSeconds, endSeconds: item.endSeconds, plate: item.plate, videoSource: item.videoSource,
+  })
+  const afterReview = async (moveOn) => {
+    const next = items[selectedIndex + 1]?.rawId
+    await query.refetch()
+    if (moveOn && next) setSelectedId(next)
+  }
+  const exportPage = () => {
+    const url = URL.createObjectURL(new Blob([reportCsv(items)], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ket-qua-trang-${filters.page}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const detail = selected && (
+    <ResultDetail item={selected} onClose={() => setSelectedId(null)} onReviewed={afterReview} onOpenVideo={openVideo} compact={!wide} />
+  )
+  const grouped = filters.view === 'plates'
+
+  return (
+    <Page
+      title="Kết quả"
+      description="Biển số đã nhận diện từ video và camera. Chọn một dòng để xem ảnh và duyệt."
+      wide
+      actions={<Button icon="download" onClick={exportPage} disabled={!items.length || query.isFetching}>Xuất CSV trang này</Button>}
+    >
+      <Toolbar className="mb-4" role="search" aria-label="Lọc kết quả">
+        <div className="w-full sm:w-64">
+          <label htmlFor="results-plate" className="sr-only">Biển số</label>
+          <PlateInput id="results-plate" ref={plateRef} value={plateDraft} onChange={setPlateDraft} placeholder="Tìm biển số  ( / )" />
+        </div>
+        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: tìm cả biển đọc nhầm 1–2 ký tự dễ lẫn (0/D, 8/B, 5/S, 1/I, 2/Z, 6/G)">
+          <option value="contains">Chứa chuỗi</option>
+          <option value="exact">Khớp chính xác</option>
+          <option value="fuzzy">Gần đúng</option>
+        </Select>
+        <Select aria-label="Trạng thái duyệt" value={filters.status} onChange={(event) => update({ status: event.target.value })} className="w-auto">
+          <option value="all">Mọi trạng thái duyệt</option>
+          {STATUSES.slice(1).map((status) => <option key={status} value={status}>{REVIEW_STATUS[status].label}</option>)}
+        </Select>
+        <Select aria-label="Nguồn" value={filters.origin} onChange={(event) => update({ origin: event.target.value })} className="w-auto">
+          <option value="all">Mọi nguồn</option>
+          <option value="upload">Video tải lên</option>
+          <option value="live">Camera live</option>
+        </Select>
+        {hasFilters && <Button variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button>}
+        <SegmentedControl
+          className="sm:ml-auto"
+          label="Cách hiển thị"
+          value={filters.view}
+          onChange={(view) => update({ view })}
+          options={[
+            { value: 'reads', label: 'Từng lượt đọc', hint: 'Mỗi dòng là một lần hệ thống đọc biển số' },
+            { value: 'plates', label: 'Gộp theo lượt xe', hint: 'Gộp các lượt đọc liên tiếp của cùng một xe trên một camera' },
+          ]}
+        />
+      </Toolbar>
+
+      <div className="flex min-w-0 items-start gap-5">
+        <div className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white" aria-busy={query.isFetching}>
+          {query.isPending ? (
+            <SkeletonList className="p-4" rows={8} />
+          ) : query.isError ? (
+            <ErrorState error={query.error} onRetry={() => query.refetch()} />
+          ) : !items.length ? (
+            <EmptyState
+              icon={hasFilters ? 'search' : 'fact_check'}
+              title={hasFilters ? 'Không có kết quả khớp bộ lọc' : 'Chưa có kết quả nhận diện'}
+              description={hasFilters ? 'Thử cách so khớp "Gần đúng" hoặc bỏ bớt bộ lọc.' : 'Phân tích một video hoặc bật một camera live để có kết quả ở đây.'}
+              action={hasFilters ? <Button onClick={clearFilters}>Xóa bộ lọc</Button> : <Button variant="primary" icon="video_search" onClick={() => go('dashboard')}>Mở tra cứu video</Button>}
+            />
+          ) : tablet ? (
+            <Table label="Kết quả nhận diện">
+              <thead>
+                <tr>
+                  {!(wide && selected) && <Th className="w-28">Ảnh</Th>}
+                  <Th>Biển số</Th>
+                  <Th>Nguồn</Th>
+                  <Th>Ghi nhận</Th>
+                  <Th>Máy đọc</Th>
+                  <Th>Duyệt</Th>
+                  {grouped && <Th align="right">Lượt đọc</Th>}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <Tr key={item.rawId} selected={item.rawId === selectedId} onClick={() => setSelectedId(item.rawId === selectedId ? null : item.rawId)}>
+                    {!(wide && selected) && <Td><EvidenceImage src={item.croppedPlateImage} alt="" ratio="3 / 1" className="w-24" label="" /></Td>}
+                    <Td>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <PlateBadge plate={item.plate} />
+                        {item.matchDistance ? <Badge tone="warning" title="Số ký tự khác so với biển đang tìm">lệch {item.matchDistance}</Badge> : null}
+                      </div>
+                    </Td>
+                    <Td className="max-w-[16rem]"><SourceCell item={item} /></Td>
+                    <Td><WhenCell item={item} /></Td>
+                    <Td>{item.confidenceStatus ? <ConfidenceBadge status={item.confidenceStatus} /> : <span className="text-sm text-slate-500">{item.machineStatusLabel}</span>}</Td>
+                    <Td><StatusBadge map={REVIEW_STATUS} value={item.reviewStatus} /></Td>
+                    {grouped && <Td align="right">{formatNumber(item.sightingCount || 1)}</Td>}
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {items.map((item) => (
+                <li key={item.rawId}>
+                  <button type="button" onClick={() => setSelectedId(item.rawId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
+                    <EvidenceImage src={item.croppedPlateImage} alt="" ratio="3 / 1" className="w-20 shrink-0" label="" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5"><PlateBadge plate={item.plate} size="sm" /><StatusBadge map={REVIEW_STATUS} value={item.reviewStatus} /></div>
+                      <p className="mt-1 truncate text-sm text-slate-500">{truncateMiddle(item.videoSource, 28)} · {item.capturedAt ? formatRelative(item.capturedAt) : item.videoTimeFormatted}</p>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!query.isPending && !query.isError && total > 0 && (
+            <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5">
+              <span className="text-sm text-slate-500 tabular" aria-live="polite">
+                {formatNumber(offset + 1)}–{formatNumber(offset + items.length)} / {formatNumber(total)} {grouped ? 'lượt xe' : 'lượt đọc'}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button size="sm" icon="chevron_left" disabled={filters.page <= 1 || query.isFetching} onClick={() => update({ page: filters.page - 1 })}>Trước</Button>
+                <span className="text-sm text-slate-600 tabular">Trang {filters.page}/{pages}</span>
+                <Button size="sm" iconRight="chevron_right" disabled={filters.page >= pages || query.isFetching} onClick={() => update({ page: filters.page + 1 })}>Sau</Button>
+              </div>
+            </nav>
+          )}
+        </div>
+
+        {wide && selected && (
+          <aside aria-label="Chi tiết kết quả" className="sticky top-0 w-[400px] shrink-0 rounded-lg border border-slate-200 bg-white p-4">
+            {detail}
+          </aside>
+        )}
+      </div>
+
+      {!wide && (
+        <Drawer
+          open={Boolean(selected)}
+          onClose={() => setSelectedId(null)}
+          title={selected?.plate || 'Chưa đọc được biển số'}
+          description={selected ? `${selected.statusLabel} · ${truncateMiddle(selected.videoSource, 40)}` : undefined}
+        >
+          {detail}
+        </Drawer>
+      )}
+    </Page>
+  )
+}
+
+export default ResultsPage

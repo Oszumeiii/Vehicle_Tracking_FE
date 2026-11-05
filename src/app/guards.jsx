@@ -8,8 +8,8 @@ export function RequireAuth() {
   return <Outlet />
 }
 
-export function RequireAdmin() {
+export function RequireAdmin({ fallback = '/manage' }) {
   const { user } = useAuth()
-  if (user?.role !== 'admin') return <Navigate to="/search" replace />
+  if (user?.role !== 'admin') return <Navigate to={fallback} replace />
   return <Outlet />
 }

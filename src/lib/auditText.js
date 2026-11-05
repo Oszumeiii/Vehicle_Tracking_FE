@@ -11,7 +11,7 @@ export const AUDIT_ACTIONS = {
   'result.review': 'Duyệt kết quả',
   'journey.view': 'Xem hành trình',
   'job.export': 'Xuất CSV',
-  'job.delete': 'Xóa job',
+  'job.delete': 'Xóa tác vụ',
   'media.update': 'Khai thời điểm/vị trí video',
   'media.delete': 'Xóa video/ảnh',
   'camera.create': 'Thêm camera',
@@ -20,8 +20,8 @@ export const AUDIT_ACTIONS = {
   'session.start': 'Bật phiên',
   'session.stop': 'Dừng phiên',
   'session.delete': 'Xóa phiên',
-  'watchlist.add': 'Thêm watchlist',
-  'watchlist.delete': 'Xóa watchlist',
+  'watchlist.add': 'Thêm vào danh sách theo dõi',
+  'watchlist.delete': 'Bỏ khỏi danh sách theo dõi',
 }
 
 /** Filter choices: every action, plus whole groups ("auth." matches every sign-in action). */
@@ -33,10 +33,10 @@ export const AUDIT_FILTERS = [
   ['result.', 'Xem / duyệt kết quả'],
   ['camera.', 'Camera'],
   ['session.', 'Phiên live'],
-  ['watchlist.', 'Watchlist'],
+  ['watchlist.', 'Danh sách theo dõi'],
   ['user.', 'Tài khoản'],
-  ['job.', 'Job (xuất / xóa)'],
-  ['media.', 'Video upload (khai báo / xóa)'],
+  ['job.', 'Tác vụ (xuất / xóa)'],
+  ['media.', 'Video tải lên (khai báo / xóa)'],
 ]
 
 export const auditActionLabel = (action) => AUDIT_ACTIONS[action] || action
@@ -46,11 +46,11 @@ const FIELDS = {
   name: 'tên',
   location: 'vị trí',
   exclude_zones: 'vùng loại trừ',
-  always_on: '24/7',
+  always_on: 'chạy 24/7',
   auto_settings: 'cấu hình tự bật',
-  url: 'URL',
-  keyframe_retention_hours: 'thời hạn keyframe',
-  track_retention_days: 'thời hạn track',
+  url: 'địa chỉ nguồn',
+  keyframe_retention_hours: 'thời hạn giữ khung hình',
+  track_retention_days: 'thời hạn giữ lượt theo dõi',
   display_name: 'tên hiển thị',
   role: 'quyền',
   is_active: 'trạng thái',

@@ -5,9 +5,9 @@ import { MaterialIcon } from '../components/common/MaterialIcon'
 const ToastContext = createContext(null)
 
 const STYLES = {
-  success: ['check_circle', 'border-emerald-300 bg-emerald-50 text-emerald-900'],
-  error: ['error', 'border-red-300 bg-red-50 text-red-900'],
-  info: ['info', 'border-blue-300 bg-blue-50 text-blue-900'],
+  success: ['check_circle', 'text-emerald-600'],
+  error: ['error', 'text-red-600'],
+  info: ['info', 'text-blue-600'],
 }
 
 let nextId = 0
@@ -36,14 +36,14 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 w-[min(24rem,calc(100vw-2rem))]" aria-live="polite">
+      <div className="fixed bottom-4 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
         {toasts.map(({ id, kind, message }) => {
           const [icon, style] = STYLES[kind]
           return (
-            <div key={id} role={kind === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 p-3 rounded-xl border shadow-lg text-sm ${style}`}>
-              <MaterialIcon name={icon} className="text-[18px] mt-0.5" />
-              <span className="flex-1">{message}</span>
-              <button type="button" aria-label="Đóng thông báo" onClick={() => dismiss(id)} className="opacity-60 hover:opacity-100 cursor-pointer">
+            <div key={id} role={kind === 'error' ? 'alert' : 'status'} className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-base text-slate-800 shadow-lg">
+              <MaterialIcon name={icon} className={`mt-0.5 text-[16px] ${style}`} />
+              <span className="min-w-0 flex-1 break-words">{message}</span>
+              <button type="button" aria-label="Đóng thông báo" onClick={() => dismiss(id)} className="-m-1 rounded p-1 text-slate-400 hover:text-slate-700">
                 <MaterialIcon name="close" className="text-[16px]" />
               </button>
             </div>

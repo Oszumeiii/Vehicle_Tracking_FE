@@ -6,8 +6,8 @@ function cell(value) {
 }
 
 export function reportCsv(items) {
-  const rows = [['Mã hồ sơ', 'Biển số', 'Trạng thái duyệt', 'Máy đọc', 'Độ tin cậy', 'Nguồn', 'Thời gian'],
-    ...items.map((item) => [item.id, item.plate, item.statusLabel, item.machineStatusLabel,
-      item.confidenceStatus ? item.confidenceLabel : 'Chưa có đánh giá', item.videoSource, item.timestampFormatted])]
-  return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
+  const rows = [['Mã kết quả', 'Biển số', 'Trạng thái duyệt', 'Máy đọc', 'Độ tin cậy', 'Nguồn', 'Mốc trong video', 'Thời gian ghi nhận'],
+    ...items.map((item) => [item.id, item.plate || '', item.statusLabel, item.machineStatusLabel,
+      item.confidenceStatus ? item.confidenceLabel : 'Chưa có đánh giá', item.videoSource, item.videoTimeFormatted, item.timestampFormatted])]
+  return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
 }

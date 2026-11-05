@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { Button, Field, PlateInput, Textarea, useToast } from '../../ui'
+import { cleanPlateInput } from '../../lib/plate'
+import { reportService } from '../reports/services/reportService'
+
+/**
+ * Confirm / correct / mark unreadable / reject one result.
+ * item: { rawId, plate, revision, reviewStatus }. onSaved({ action, text, revision }) after success;
+ * onConflict() when someone else reviewed it first (caller reloads).
+ */
+export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false }) {
+  const toast = useToast()
+  const [editing, setEditing] = useState(autoFocusEdit || !item.plate)
+  const [corrected, setCorrected] = useState(item.plate || '')
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(null)
+  const [error, setError] = useState('')
+
+  const review = async (action, done, text) => {
+    setSaving(action)
+    setError('')
+    try {
+      const saved = await reportService.reviewCase(item.rawId, { action, correctedText: text, note: note.trim() || undefined, expectedRevision: item.revision ?? 0 })
+      toast.success(done)
+      setEditing(false)
+      onSaved?.({ action, text, revision: saved?.revision ?? (item.revision ?? 0) + 1 })
+    } catch (err) {
+      if (err.status === 409) {
+        setError('Kết quả vừa được người khác duyệt. Đã tải lại dữ liệu mới nhất, hãy kiểm tra rồi duyệt lại.')
+        onConflict?.()
+      } else setError(err.message || 'Không lưu được kết quả duyệt.')
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  const submitCorrection = (event) => {
+    event.preventDefault()
+    const text = cleanPlateInput(corrected)
+    if (!text) { setError('Nhập biển số đúng trước khi lưu.'); return }
+    review('correct', `Đã sửa biển số thành ${text}.`, text)
+  }
+
+  const noteField = (
+    <Field label="Ghi chú" hint="Không bắt buộc.">
+      {(props) => <Textarea {...props} rows={2} value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />}
+    </Field>
+  )
+
+  if (editing) {
+    return (
+      <form onSubmit={submitCorrection} className="flex flex-col gap-3">
+        <Field label="Biển số đúng" required error={error && !cleanPlateInput(corrected) ? error : undefined} hint="Chỉ chữ và số; dấu cách, gạch và chấm được bỏ khi lưu.">
+          {(props) => <PlateInput {...props} icon={null} data-autofocus value={corrected} onChange={setCorrected} placeholder="VD: ABC1D23" />}
+        </Field>
+        {noteField}
+        {error && cleanPlateInput(corrected) && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          {item.plate && <Button onClick={() => { setEditing(false); setError('') }}>Huỷ</Button>}
+          {!item.plate && <Button variant="ghost" loading={saving === 'unreadable'} onClick={() => review('unreadable', 'Đã đánh dấu không đọc được.')}>Không đọc được</Button>}
+          <Button type="submit" variant="primary" icon="save" loading={saving === 'correct'}>Lưu biển số</Button>
+        </div>
+      </form>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" icon="check" loading={saving === 'confirm'} disabled={Boolean(saving)} onClick={() => review('confirm', `Đã xác nhận ${item.plate}.`)}>Xác nhận {item.plate}</Button>
+        <Button icon="edit" disabled={Boolean(saving)} onClick={() => { setEditing(true); setError('') }}>Sửa biển số</Button>
+        <Button icon="visibility_off" loading={saving === 'unreadable'} disabled={Boolean(saving)} onClick={() => review('unreadable', 'Đã đánh dấu không đọc được.')}>Không đọc được</Button>
+        <Button variant="danger-ghost" icon="block" loading={saving === 'reject'} disabled={Boolean(saving)} onClick={() => review('reject', 'Đã loại bỏ kết quả.')}>Loại bỏ</Button>
+      </div>
+      {noteField}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
+  )
+}
+
+export default ReviewPanel

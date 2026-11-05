@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { pipelineService } from '../pipelines/services/pipelineService'
+import { mediaService } from '../media/services/mediaService'
+import { jobService } from '../jobs/services/jobService'
+import { http, tokenUrl } from '../../lib/http'
+import { describe, MACHINE_STATUS } from '../../lib/labels'
+import { cleanPlateInput, plateSimilarity } from '../../lib/plate'
+import { readDisplaySettings } from '../../lib/displaySettings'
+
+const DEFAULT_PIPELINE = 'pbl6-resnet34c-joint5-v1'
+const METHODS = { joint_multiframe: 'Đọc ghép nhiều khung hình', single_image: 'Đọc một ảnh' }
+
+function parseBox(raw) {
+  if (Array.isArray(raw) && raw.length >= 4) return raw.map(Number)
+  if (typeof raw === 'string') {
+    try { const value = JSON.parse(raw); if (Array.isArray(value) && value.length >= 4) return value.map(Number) } catch { /* not a box */ }
+  }
+  return null
+}
+
+/** One appearance from /recognition-jobs/:id/results or /recognition-results, for the search screen. */
+export function toSegment(item, query) {
+  const plate = item.effective_text || item.machine_text || ''
+  const startSeconds = Number(item.start_seconds || 0)
+  const similarity = query && plate ? plateSimilarity(query, plate) : 0
+  return {
+    id: item.id,
+    rawId: item.id,
+    revision: item.revision || 0,
+    trackId: item.source_track_id ?? null,
+    plate,
+    startSeconds,
+    endSeconds: Number(item.end_seconds || startSeconds + 2.5),
+    similarity,
+    match: !query || !plate ? null : similarity === 100 ? 'exact' : similarity >= 80 ? 'near' : null,
+    machineStatus: item.machine_status,
+    machineStatusLabel: describe(MACHINE_STATUS, item.machine_status).label,
+    confidenceStatus: item.confidence_status,
+    reviewStatus: item.review_status,
+    method: METHODS[item.recognition_method] || null,
+    cropImage: item.primary_detection_id ? tokenUrl(`/api/v2/detections/${item.primary_detection_id}/artifacts/crop`) : null,
+    frameImage: item.primary_detection_id ? tokenUrl(`/api/v2/detections/${item.primary_detection_id}/artifacts/frame`) : null,
+    bbox: parseBox(item.primary_bbox),
+    detectionScore: null,
+    formatValid: undefined,
+    mediaId: item.media_id,
+    jobId: item.job_id,
+    mediaName: item.media_original_name,
+  }
+}
+
+/** Fills crop/frame/box from the detail endpoint for results listed without them. */
+async function withDetail(segment) {
+  if (segment.bbox && segment.cropImage) return segment
+  const detail = await http(`/recognition-results/${segment.rawId}`).catch(() => null)
+  if (!detail) return segment
+  const first = detail.detections?.[0]
+  const joint = detail.predictions?.find((prediction) => prediction.variant === 'joint')
+  return {
+    ...segment,
+    cropImage: segment.cropImage || (first?.crop_url ? tokenUrl(first.crop_url) : null),
+    frameImage: segment.frameImage || (first?.frame_url ? tokenUrl(first.frame_url) : null),
+    bbox: segment.bbox || parseBox(first?.bbox),
+    detectionScore: first?.detection_score ?? null,
+    formatValid: joint?.decoding?.format_valid,
+  }
+}
+
+const rank = (segments) => [...segments].sort((a, b) => b.similarity - a.similarity || a.startSeconds - b.startSeconds)
+
+/**
+ * State and actions of the video search screen: pick or upload a video, run recognition,
+ * follow the job, list the plates found, play the video at each one and review them.
+ */
+export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
+  const [settings] = useState(readDisplaySettings)
+  const videoRef = useRef(null)
+  const pendingSeek = useRef(null)
+  const pollTimer = useRef(null)
+  const localUrl = useRef(null)
+
+  const [segments, setSegments] = useState([])
+  const [activeId, setActiveId] = useState(null)
+  const [targetPlate, setTargetPlate] = useState('')
+  const [source, setSource] = useState({ name: '', url: '', mediaId: null })
+  const [jobId, setJobId] = useState(null)
+  const [job, setJob] = useState(null)
+  const [phase, setPhase] = useState('idle') // idle | uploading | processing | ready | empty
+  const [scanning, setScanning] = useState(false)
+  const [pipelines, setPipelines] = useState([])
+  const [pipelineId, setPipelineId] = useState(DEFAULT_PIPELINE)
+  const [topK, setTopK] = useState(settings.topK)
+  const [player, setPlayer] = useState({ time: 0, duration: 0, playing: false, rate: 1, muted: false })
+
+  const shown = useMemo(() => (topK === 'all' ? segments : segments.slice(0, Number(topK) || 5)), [segments, topK])
+  const active = segments.find((segment) => segment.id === activeId) || null
+
+  const setVideo = useCallback((name, url, mediaId = null) => {
+    if (localUrl.current && localUrl.current !== url) { URL.revokeObjectURL(localUrl.current); localUrl.current = null }
+    setSource({ name, url, mediaId })
+  }, [])
+
+  const seek = useCallback((seconds, play = false) => {
+    const video = videoRef.current
+    const target = Math.max(0, seconds)
+    if (video && video.readyState >= 1) {
+      video.currentTime = Math.min(target, video.duration || target)
+      if (play) video.play().catch(() => {})
+    } else pendingSeek.current = { at: target, play }
+    setPlayer((value) => ({ ...value, time: target }))
+  }, [])
+
+  const select = useCallback((segment, play = true) => {
+    if (!segment) return
+    setActiveId(segment.id)
+    seek(segment.startSeconds, play)
+  }, [seek])
+
+  /** Loads a finished job's results; focus picks the appearance (or time) to open at. */
+  const loadJob = useCallback(async (id, { name, focusId, focusSeconds, plate } = {}) => {
+    const query = cleanPlateInput(plate ?? targetPlate)
+    try {
+      const meta = await jobService.getJobById(id).catch(() => null)
+      if (meta?.media_id) setVideo(meta.media_original_name || name || 'Video', tokenUrl(`/media/${meta.media_id}/content`), meta.media_id)
+      if (meta) setJob(meta)
+      const data = await jobService.getJobResults(id, { limit: 100 })
+      const found = await Promise.all((data.items || []).map((item) => withDetail(toSegment(item, query))))
+      const ranked = query ? rank(found) : found
+      setSegments(ranked)
+      setPhase(ranked.length ? 'ready' : 'empty')
+      const focus = ranked.find((segment) => segment.rawId === focusId) || ranked[0]
+      if (focus) {
+        setActiveId(focus.id)
+        seek(focusSeconds ?? focus.startSeconds, true)
+      } else setActiveId(null)
+    } catch (error) {
+      setPhase('idle')
+      toast.error(error.message || 'Không tải được kết quả của tác vụ.')
+    }
+  }, [seek, setVideo, targetPlate, toast])
+
+  const follow = useCallback((id, name) => {
+    clearTimeout(pollTimer.current)
+    setPhase('processing')
+    // One request at a time, every 2 s.
+    const poll = async () => {
+      try {
+        const data = await jobService.getJobById(id)
+        setJob({ ...data, _receivedAt: Date.now(), _pollError: false })
+        if (data.status === 'succeeded') { await loadJob(id, { name }); return }
+        if (data.status === 'failed') {
+          setPhase('idle')
+          toast.error(`Phân tích thất bại: ${data.error_message || 'lỗi không xác định'}.`)
+          return
+        }
+      } catch {
+        setJob((previous) => ({ ...previous, _pollError: true }))
+      }
+      pollTimer.current = setTimeout(poll, 2000)
+    }
+    pollTimer.current = setTimeout(poll, 1000)
+  }, [loadJob, toast])
+
+  const startJob = useCallback(async (mediaId, name) => {
+    const created = await jobService.createJob({ media_id: mediaId, pipeline_id: pipelineId || DEFAULT_PIPELINE, input_mode: 'scene' })
+    setJobId(created.job_id)
+    setJob({ status: 'queued', created_at: new Date().toISOString() })
+    follow(created.job_id, name)
+  }, [follow, pipelineId])
+
+  const reset = useCallback(() => { setSegments([]); setActiveId(null); setPlayer((value) => ({ ...value, time: 0, duration: 0 })) }, [])
+
+  const upload = useCallback(async (file) => {
+    if (!file) return
+    if (!/^video\//.test(file.type) && !/\.(mp4|mkv|avi|mov)$/i.test(file.name)) {
+      toast.error('Chỉ nhận tệp video MP4, MKV, AVI hoặc MOV.')
+      return
+    }
+    clearTimeout(pollTimer.current)
+    const url = URL.createObjectURL(file)
+    setVideo(file.name, url)
+    localUrl.current = url
+    reset()
+    setPhase('uploading')
+    setJob({ status: 'queued' })
+    try {
+      const media = await mediaService.uploadMedia(file)
+      setSource((value) => ({ ...value, mediaId: media.id || media.media_id }))
+      await startJob(media.id || media.media_id, file.name)
+    } catch (error) {
+      setPhase('idle')
+      toast.error(error.message || 'Không tải được video lên hoặc không tạo được tác vụ.')
+    }
+  }, [reset, setVideo, startJob, toast])
+
+  const analyzeMedia = useCallback(async (item) => {
+    clearTimeout(pollTimer.current)
+    setVideo(item.original_name, tokenUrl(`/media/${item.id}/content`), item.id)
+    reset()
+    setPhase('processing')
+    setJob({ status: 'queued' })
+    try { await startJob(item.id, item.original_name) } catch (error) {
+      setPhase('idle')
+      toast.error(error.message || 'Không tạo được tác vụ cho video này.')
+    }
+  }, [reset, setVideo, startJob, toast])
+
+  const openJob = useCallback(async (item, focus = {}) => {
+    clearTimeout(pollTimer.current)
+    setJobId(item.id)
+    const name = item.media_original_name || 'Video'
+    if (item.media_id) setVideo(name, tokenUrl(`/media/${item.media_id}/content`), item.media_id)
+    if (item.status === 'running' || item.status === 'queued') { reset(); setJob(item); follow(item.id, name); return }
+    await loadJob(item.id, { name, ...focus })
+  }, [follow, loadJob, reset, setVideo])
+
+  /** Plate search: across every analysed upload first, then re-ranks what is loaded. */
+  const search = useCallback(async () => {
+    const plate = cleanPlateInput(targetPlate)
+    if (!plate) { toast.info('Nhập biển số cần tìm.'); return }
+    setScanning(true)
+    try {
+      const found = await http(`/recognition-results?plate=${plate}&match=contains&origin=upload&limit=50`).catch(() => null)
+      const first = found?.items?.[0]
+      if (first?.job_id && first.job_id !== jobId) {
+        setJobId(first.job_id)
+        await loadJob(first.job_id, { name: first.media_original_name, focusId: first.id, focusSeconds: Number(first.start_seconds || 0), plate })
+        toast.success(`Tìm thấy ${plate} trong "${first.media_original_name || 'video'}". Đã chuyển tới lúc xe xuất hiện.`)
+        return
+      }
+      if (segments.length) {
+        const ranked = rank(segments.map((segment) => {
+          const similarity = segment.plate ? plateSimilarity(plate, segment.plate) : 0
+          return { ...segment, similarity, match: similarity === 100 ? 'exact' : similarity >= 80 ? 'near' : null }
+        }))
+        setSegments(ranked)
+        if (ranked[0]?.similarity >= 50) { select(ranked[0]); return }
+      }
+      toast.info(`Không thấy biển ${plate} trong các video đã phân tích.`)
+    } finally {
+      setScanning(false)
+    }
+  }, [jobId, loadJob, segments, select, targetPlate, toast])
+
+  const applyReview = useCallback((segmentId, { action, text, revision }) => {
+    const status = { confirm: 'confirmed', correct: 'corrected', unreadable: 'unreadable', reject: 'rejected' }[action]
+    setSegments((list) => list.map((segment) => segment.id !== segmentId ? segment : {
+      ...segment, revision, reviewStatus: status, plate: action === 'correct' ? text : segment.plate,
+    }))
+  }, [])
+
+  // Pipelines: prefer a ready recognition pipeline.
+  useEffect(() => {
+    pipelineService.getPipelines().then((items) => {
+      if (!items?.length) return
+      setPipelines(items)
+      const chosen = items.find((p) => p.ready && p.task === 'recognize') || items.find((p) => p.ready) || items[0]
+      if (chosen) setPipelineId(chosen.id)
+    }).catch(() => {})
+  }, [])
+
+  // Entry: a stored result / job / video passed from another page, else the latest finished job.
+  const sessionKey = useRef(null)
+  useEffect(() => {
+    // Once something is open, clearing the route state must not reload the latest job over it.
+    if (!initialSession && sessionKey.current) return
+    const key = initialSession ? `${initialSession.jobId}|${initialSession.mediaId}|${initialSession._sessionId}` : 'latest'
+    if (sessionKey.current === key) return
+    sessionKey.current = key
+    if (initialSession?.jobId) {
+      if (initialSession.plate) setTargetPlate(initialSession.plate)
+      setJobId(initialSession.jobId)
+      if (initialSession.mediaId) setVideo(initialSession.videoSource || 'Video', tokenUrl(`/media/${initialSession.mediaId}/content`), initialSession.mediaId)
+      loadJob(initialSession.jobId, { name: initialSession.videoSource, focusId: initialSession.appearanceId, focusSeconds: initialSession.startSeconds, plate: initialSession.plate || '' })
+    } else if (initialSession?.mediaId) {
+      // Starting a job is not idempotent: drop the request from history so a reload does not repeat it.
+      onSessionConsumed?.()
+      analyzeMedia({ id: initialSession.mediaId, original_name: initialSession.videoSource || 'Video' })
+    } else {
+      jobService.getJobs({ status: 'succeeded', limit: 1 }).then((data) => {
+        const latest = data?.items?.[0]
+        if (latest) { setJobId(latest.id); openJob(latest) }
+      }).catch(() => {})
+    }
+  }, [initialSession, loadJob, analyzeMedia, openJob, setVideo, onSessionConsumed])
+
+  useEffect(() => () => {
+    clearTimeout(pollTimer.current)
+    if (localUrl.current) URL.revokeObjectURL(localUrl.current)
+  }, [])
+
+  // <video> events
+  const videoEvents = {
+    onLoadedMetadata: (event) => {
+      const duration = event.currentTarget.duration
+      setPlayer((value) => ({ ...value, duration: Number.isFinite(duration) ? duration : value.duration }))
+      if (pendingSeek.current) {
+        const { at, play } = pendingSeek.current
+        pendingSeek.current = null
+        event.currentTarget.currentTime = at
+        if (play) event.currentTarget.play().catch(() => {})
+      }
+    },
+    onTimeUpdate: (event) => {
+      const video = event.currentTarget
+      setPlayer((value) => ({ ...value, time: video.currentTime }))
+      // At the end of the selected appearance: go on to the next one, or pause.
+      if (video.paused || !active || video.currentTime < active.endSeconds || video.currentTime > active.endSeconds + 1) return
+      const index = shown.findIndex((segment) => segment.id === active.id)
+      const next = index >= 0 ? shown[index + 1] : null
+      if (settings.autoplayNext && next) select(next)
+      else video.pause()
+    },
+    onPlay: () => setPlayer((value) => ({ ...value, playing: true })),
+    onPause: () => setPlayer((value) => ({ ...value, playing: false })),
+    onRateChange: (event) => setPlayer((value) => ({ ...value, rate: event.currentTarget.playbackRate })),
+    onVolumeChange: (event) => setPlayer((value) => ({ ...value, muted: event.currentTarget.muted })),
+  }
+
+  const controls = {
+    toggle: () => { const video = videoRef.current; if (!video) return; if (video.paused) video.play().catch(() => {}); else video.pause() },
+    skip: (delta) => seek((videoRef.current?.currentTime || 0) + delta),
+    seek,
+    setRate: (rate) => { if (videoRef.current) videoRef.current.playbackRate = rate },
+    toggleMute: () => { if (videoRef.current) videoRef.current.muted = !videoRef.current.muted },
+    next: () => {
+      if (!shown.length) return
+      const index = shown.findIndex((segment) => segment.id === activeId)
+      select(shown[(index + 1) % shown.length])
+    },
+    fullscreen: () => videoRef.current?.closest('[data-player]')?.requestFullscreen?.().catch(() => {}),
+  }
+
+  return {
+    videoRef, videoEvents, controls, player,
+    segments, shown, active, select, topK, setTopK,
+    targetPlate, setTargetPlate, search, scanning,
+    source, jobId, job, phase, upload, analyzeMedia, openJob,
+    pipelines, pipelineId, setPipelineId, applyReview,
+  }
+}

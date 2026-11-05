@@ -1,14 +1,19 @@
-import { lazy } from 'react'
+import { lazy, useCallback } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../features/auth/hooks/useAuth'
 import { LoginPage } from '../pages/LoginPage'
+import { legacyTarget } from './routes'
 
-const LiveTrackingPage = lazy(() => import('../pages/LiveTrackingPage'))
-export const ReportsPage = lazy(() => import('../pages/ReportsPage'))
-export const SettingsPage = lazy(() => import('../pages/SettingsPage'))
-export const VehiclesPage = lazy(() => import('../pages/VehiclesPage'))
+const SearchPage = lazy(() => import('../pages/SearchPage'))
+export const ResultsPage = lazy(() => import('../pages/ResultsPage'))
 export const JourneyPage = lazy(() => import('../pages/JourneyPage'))
-export const LiveToolsPage = lazy(() => import('../pages/LiveToolsPage').then((module) => ({ default: module.LiveToolsPage })))
+export const LivePage = lazy(() => import('../pages/LivePage'))
+export const ManagePage = lazy(() => import('../pages/ManagePage'))
+export const LabelingSection = lazy(() => import('../features/manage/LabelingSection'))
+export const MediaSection = lazy(() => import('../features/manage/MediaSection'))
+export const UsersSection = lazy(() => import('../features/manage/UsersSection'))
+export const AuditSection = lazy(() => import('../features/manage/AuditSection'))
+export const SettingsSection = lazy(() => import('../features/manage/SettingsSection'))
 
 export function LoginRoute() {
   const { isAuthenticated } = useAuth()
@@ -22,5 +27,13 @@ export function LoginRoute() {
 /** Open a stored result using the video session supplied by the results page. */
 export function SearchRoute() {
   const location = useLocation()
-  return <LiveTrackingPage initialSession={location.state?.videoSession || null} />
+  const navigate = useNavigate()
+  const consumed = useCallback(() => navigate(location.pathname, { replace: true, state: null }), [navigate, location.pathname])
+  return <SearchPage initialSession={location.state?.videoSession || null} onSessionConsumed={consumed} />
+}
+
+/** Old paths keep working; query strings on them are carried over. */
+export function LegacyRedirect({ to }) {
+  const { search } = useLocation()
+  return <Navigate to={legacyTarget(to, search)} replace />
 }

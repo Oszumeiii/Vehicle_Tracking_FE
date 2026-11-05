@@ -42,7 +42,7 @@ export async function http(path, { method = 'GET', body, blob = false, headers =
     response = await fetch(resolveUrl(path), { method, headers: finalHeaders, body: payload, signal })
   } catch (error) {
     if (error?.name === 'AbortError') throw error
-    throw new ApiError(0, 'Không kết nối được máy chủ backend. Kiểm tra API đã chạy chưa.')
+    throw new ApiError(0, 'Không kết nối được máy chủ. Kiểm tra máy chủ đã chạy chưa rồi thử lại.')
   }
 
   if (!response.ok) {

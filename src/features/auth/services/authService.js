@@ -14,12 +14,12 @@ export const authService = {
   validate(identifier, password) {
     const errors = {}
     if (!identifier || !identifier.trim()) {
-      errors.identifier = 'Vui lòng nhập Email hoặc Tên đăng nhập'
+      errors.identifier = 'Nhập email đăng nhập.'
     }
     if (!password) {
-      errors.password = 'Vui lòng nhập mật khẩu truy cập'
+      errors.password = 'Nhập mật khẩu.'
     } else if (password.length < 6) {
-      errors.password = 'Mật khẩu phải chứa ít nhất 6 ký tự'
+      errors.password = 'Mật khẩu có ít nhất 6 ký tự.'
     }
     return {
       isValid: Object.keys(errors).length === 0,
@@ -98,7 +98,7 @@ export const authService = {
       }
     } catch (err) {
       if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
-        throw new Error('Không thể kết nối đến máy chủ Backend (NestJS). Vui lòng đảm bảo backend đang chạy trên cổng 3000.')
+        throw new Error('Không kết nối được máy chủ. Kiểm tra máy chủ đã chạy chưa rồi thử lại.')
       }
       throw err
     }
@@ -110,7 +110,7 @@ export const authService = {
    */
   async register({ email, password, full_name, role = 'user' }) {
     if (password && password.length < 12) {
-      throw new Error('Hệ thống NestJS yêu cầu mật khẩu người dùng phải có tối thiểu 12 ký tự.')
+      throw new Error('Mật khẩu cần ít nhất 12 ký tự.')
     }
 
     const currentSession = this.getCurrentSession()
@@ -134,7 +134,7 @@ export const authService = {
       const errorData = await response.json().catch(() => ({}))
       if (response.status === 403 || response.status === 401) {
         throw new Error(
-          'Hệ thống NestJS quy định chỉ có Quản trị viên (Admin) mới có quyền tạo tài khoản người dùng qua /api/v2/users. Vui lòng đăng nhập với tài khoản Admin hoặc liên hệ quản trị hệ thống.'
+          'Chỉ quản trị viên được tạo tài khoản.'
         )
       }
       throw new Error(errorMessage(response.status, errorData))

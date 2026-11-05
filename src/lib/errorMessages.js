@@ -40,7 +40,7 @@ const DETAILS = {
   'This time is no longer recorded.': 'Khoảng thời gian này không còn bản ghi.',
   'The demo video is no longer available.': 'Video demo không còn trên máy chủ.',
   'Too many open event streams; retry later.': 'Đang mở quá nhiều luồng sự kiện; thử lại sau.',
-  'No live tracks to sample yet.': 'Chưa có track live nào để lấy mẫu.',
+  'No live tracks to sample yet.': 'Camera live chưa có lượt xe nào để lấy mẫu.',
 }
 
 /** Vietnamese text for a backend detail string, or the detail itself when it is not known. */

@@ -5,7 +5,6 @@ import { AuthProvider } from './features/auth/context/AuthProvider'
 import { queryClient } from './app/queryClient'
 import { router } from './app/router'
 import { ToastProvider } from './ui'
-import './App.css'
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -24,22 +23,20 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center font-mono">
-          <div className="bg-slate-800 border border-slate-700 p-6 rounded-2xl max-w-lg shadow-2xl">
-            <h2 className="text-lg font-bold text-red-400 mb-2">Đã xảy ra lỗi giao diện</h2>
-            <p className="text-xs text-slate-300 mb-4">{this.state.error?.message || 'Lỗi không xác định.'}</p>
+        <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-6">
+          <div role="alert" className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
+            <h1 className="text-lg font-semibold text-slate-900">Trang gặp lỗi và không hiển thị được</h1>
+            <p className="mt-1 text-sm text-slate-500">Tải lại trang để thử lại. Nếu lỗi lặp lại, gửi nội dung dưới đây cho người quản trị.</p>
+            <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-sm text-slate-700">{this.state.error?.message || 'Lỗi không xác định.'}</p>
             <button
               type="button"
-              onClick={() => {
-                this.setState({ hasError: false, error: null })
-                window.location.reload()
-              }}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow cursor-pointer"
+              onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload() }}
+              className="mt-4 inline-flex h-9 items-center rounded-md bg-blue-600 px-3.5 text-base font-medium text-white hover:bg-blue-700"
             >
               Tải lại trang
             </button>
           </div>
-        </div>
+        </main>
       )
     }
     return this.props.children

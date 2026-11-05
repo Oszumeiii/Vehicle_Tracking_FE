@@ -24,3 +24,18 @@ export function plateMatch(candidate, target) {
   if (a === b) return 'exact'
   return editDistance(a, b) === 1 ? 'near' : null
 }
+
+/** 0–100 similarity used to rank results against a searched plate (100 = identical). */
+export function plateSimilarity(query, plate) {
+  const q = (query || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  const p = (plate || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  if (!q || !p) return 0
+  if (q === p) return 100
+  if (p.includes(q) || q.includes(p)) return Math.round(80 + (20 * Math.min(q.length, p.length)) / Math.max(q.length, p.length))
+  return Math.max(0, Math.round((1 - editDistance(q, p) / Math.max(q.length, p.length)) * 100))
+}
+
+/** What a reviewer typed, as the API stores it: letters and digits only, uppercase. */
+export function cleanPlateInput(value) {
+  return (value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+}

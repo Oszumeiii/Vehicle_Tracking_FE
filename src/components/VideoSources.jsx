@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listVideos, replayAsLive, setVideoPlaceTime } from '../api/live.js'
 import { BRAZIL_TZ, TIME_ZONES, isoToZoned, locationBody, zonedClock, zonedToIso } from '../lib/journey.js'
-import { Badge, Button } from '../ui'
+import { formatRelative, truncateMiddle } from '../lib/format'
+import { Badge, Button, EmptyState, Field, Input, Menu, Select, SkeletonList, useToast } from '../ui'
 import { LocationEditor } from './LocationEditor.jsx'
 
 /** Edit when (in a chosen time zone) and where one video was filmed. */
 function VideoForm({ video, cameras, onSaved, onCancel }) {
+  const toast = useToast()
   const [zone, setZone] = useState(BRAZIL_TZ)
   const [local, setLocal] = useState(isoToZoned(video.recorded_at, BRAZIL_TZ))
   const [place, setPlace] = useState(video.location ? { ...video.location, name: video.location.name || '' } : null)
-  const [state, setState] = useState('')
+  const [saving, setSaving] = useState(false)
   const located = cameras.filter((camera) => camera.location)
   const changeZone = (next) => {
     // Keep the same instant, shown in the new zone.
@@ -19,47 +21,44 @@ function VideoForm({ video, cameras, onSaved, onCancel }) {
     if (iso) setLocal(isoToZoned(iso, next))
   }
   const save = async () => {
-    setState('saving')
+    setSaving(true)
     try {
       onSaved(await setVideoPlaceTime(video.id, { recorded_at: zonedToIso(local, zone), location: locationBody(place) }))
+      toast.success('Đã lưu thời điểm và vị trí của video.')
     } catch (error) {
-      setState(error.message)
+      toast.error(error)
+    } finally {
+      setSaving(false)
     }
   }
   return (
-    <div className="video-form">
-      <div className="video-form-row">
-        <label>
-          Khung hình đầu tiên được quay lúc
-          <input onChange={(e) => setLocal(e.target.value)} step="1" type="datetime-local" value={local} />
-        </label>
-        <label>
-          Múi giờ
-          <select onChange={(e) => changeZone(e.target.value)} value={zone}>
-            {TIME_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}
-          </select>
-        </label>
+    <div className="flex flex-col gap-4 border-t border-slate-100 pt-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Khung hình đầu được quay lúc">
+          {(props) => <Input {...props} type="datetime-local" step="1" value={local} onChange={(e) => setLocal(e.target.value)} />}
+        </Field>
+        <Field label="Múi giờ">
+          {(props) => (
+            <Select {...props} value={zone} onChange={(e) => changeZone(e.target.value)}>
+              {TIME_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}
+            </Select>
+          )}
+        </Field>
         {located.length > 0 && (
-          <label>
-            Quay từ camera
-            <select
-              onChange={(e) => {
-                const camera = located.find((c) => c.id === e.target.value)
-                if (camera) setPlace({ ...camera.location, name: camera.location.name || camera.name })
-              }}
-              value=""
-            >
-              <option value="">Lấy vị trí của camera…</option>
-              {located.map((camera) => <option key={camera.id} value={camera.id}>{camera.name}</option>)}
-            </select>
-          </label>
+          <Field label="Lấy vị trí của camera" hint="Nếu video được quay từ một camera đã có vị trí." className="sm:col-span-2">
+            {(props) => (
+              <Select {...props} value="" onChange={(e) => { const camera = located.find((c) => c.id === e.target.value); if (camera) setPlace({ ...camera.location, name: camera.location.name || camera.name }) }}>
+                <option value="">Chọn camera…</option>
+                {located.map((camera) => <option key={camera.id} value={camera.id}>{camera.name}</option>)}
+              </Select>
+            )}
+          </Field>
         )}
       </div>
       <LocationEditor cameras={cameras} height={240} onChange={setPlace} value={place} />
-      <div className="video-form-actions">
-        <Button disabled={state === 'saving'} onClick={save}>Lưu</Button>
-        <Button onClick={onCancel} variant="secondary">Hủy</Button>
-        {state && state !== 'saving' && <span className="live-error">{state}</span>}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel}>Huỷ</Button>
+        <Button variant="primary" icon="save" loading={saving} onClick={save}>Lưu</Button>
       </div>
     </div>
   )
@@ -71,19 +70,18 @@ function VideoForm({ video, cameras, onSaved, onCancel }) {
  * timed in Brasília time.
  */
 export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) {
+  const toast = useToast()
   const [videos, setVideos] = useState(null)
   const [editing, setEditing] = useState(null)
-  const [error, setError] = useState('')
   const [starting, setStarting] = useState(null)
   const navigate = useNavigate()
   const replay = async (video) => {
     setStarting(video.id)
-    setError('')
     try {
       const camera = await replayAsLive(video)
       navigate(`/live?camera=${camera.id}`)
     } catch (replayError) {
-      setError(replayError.message)
+      toast.error(replayError)
       setStarting(null)
     }
   }
@@ -91,31 +89,26 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
     let cancelled = false
     listVideos()
       .then((items) => !cancelled && setVideos(items))
-      .catch((loadError) => !cancelled && setError(loadError.message))
-    return () => {
-      cancelled = true
-    }
-  }, [])
-  if (error && !videos) return <p className="live-error">{error}</p>
-  if (!videos) return <p className="live-muted">Đang tải danh sách video…</p>
-  if (!videos.length) return <p className="live-muted">Chưa có video upload nào.</p>
+      .catch((loadError) => { if (!cancelled) { setVideos([]); toast.error(loadError) } })
+    return () => { cancelled = true }
+  }, [toast])
+  if (!videos) return <SkeletonList rows={3} />
+  if (!videos.length) return <EmptyState compact icon="video_library" title="Chưa có video nào được tải lên" />
   return (
-    <>
-    {error && <p className="live-error" role="alert">{error}</p>}
-    <ul className="video-sources">
+    <ul className="flex flex-col gap-2">
       {videos.map((video) => (
-        <li key={video.id}>
-          <div className="video-source-row">
-            <span className="video-source-name" title={video.original_name}>{video.original_name}</span>
-            <span className="video-source-meta">
-              {video.recorded_at ? <Badge tone="success">Quay lúc {zonedClock(video.recorded_at, timeZone)}</Badge> : <Badge tone="warning">Chưa có thời điểm quay</Badge>}
-              {video.location ? <Badge tone="info">{video.location.name || `${video.location.latitude}, ${video.location.longitude}`}</Badge> : <Badge>Chưa có vị trí</Badge>}
-              <span className="live-muted">tải lên {new Date(video.uploaded_at).toLocaleDateString('vi-VN')}</span>
-            </span>
-            <span className="video-source-actions">
-              <Button disabled={starting !== null} icon="live_tv" loading={starting === video.id} onClick={() => replay(video)} size="sm" title="Phát video như một camera livestream: nhận diện theo thời gian thực trên trang Camera live" variant="secondary">Phát như livestream</Button>
-              <Button onClick={() => setEditing(editing === video.id ? null : video.id)} size="sm" variant="secondary">{editing === video.id ? 'Đóng' : 'Khai báo'}</Button>
-            </span>
+        <li key={video.id} className="rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-base font-medium text-slate-900" title={video.original_name}>{truncateMiddle(video.original_name, 52)}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+                {video.recorded_at ? <Badge tone="success" dot>Quay lúc {zonedClock(video.recorded_at, timeZone)}</Badge> : <Badge tone="warning" dot>Chưa có thời điểm quay</Badge>}
+                {video.location ? <Badge>{video.location.name || `${video.location.latitude}, ${video.location.longitude}`}</Badge> : <Badge>Chưa có vị trí</Badge>}
+                <span>tải lên {formatRelative(video.uploaded_at)}</span>
+              </div>
+            </div>
+            <Button size="sm" variant={video.recorded_at ? 'secondary' : 'primary'} onClick={() => setEditing(editing === video.id ? null : video.id)}>{editing === video.id ? 'Đóng' : 'Khai báo'}</Button>
+            <Menu label="Thao tác khác" items={[{ label: 'Phát như camera live', icon: 'live_tv', disabled: starting !== null, onClick: () => replay(video) }]} />
           </div>
           {editing === video.id && (
             <VideoForm
@@ -132,6 +125,5 @@ export function VideoSources({ cameras = [], onChanged, timeZone = BRAZIL_TZ }) 
         </li>
       ))}
     </ul>
-    </>
   )
 }

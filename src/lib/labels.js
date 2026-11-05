@@ -32,3 +32,19 @@ export const CONFIDENCE_STATUS = {
   low_confidence: { label: 'Tin cậy thấp', tone: 'warning' },
   unreadable: { label: 'Không đọc được', tone: 'danger' },
 }
+
+/** Why a live session ended with an error (live_sessions.error_code). */
+export const SESSION_ERRORS = {
+  WORKER_INTERRUPTED: 'Máy chủ xử lý dừng giữa phiên. Bật phiên mới để tiếp tục.',
+  AUTO_RESTART_FAILED: 'Không tự bật lại được phiên sau khi luồng bị ngắt.',
+  CHECKPOINT_MISSING: 'Thiếu tệp mô hình nhận diện trên máy chủ.',
+  CLIP_FAILED: 'Không cắt được đoạn video bằng chứng.',
+  CUDA_ERROR: 'GPU gặp lỗi khi nhận diện.',
+  CUDA_UNAVAILABLE: 'Máy chủ không có GPU dùng được.',
+  ENVIRONMENT_ERROR: 'Môi trường xử lý trên máy chủ chưa cài đủ.',
+  LIVE_PROCESS_EXITED: 'Tiến trình nhận diện live dừng bất ngờ.',
+  LIVE_STALLED: 'Luồng camera không gửi khung hình mới trong một thời gian.',
+  PIPELINE_FAILED: 'Quy trình nhận diện gặp lỗi.',
+  SOURCE_MISSING: 'Không còn tìm thấy nguồn video của camera.',
+  STREAM_FAILED: 'Không mở được luồng camera. Kiểm tra liên kết hoặc buổi phát trực tiếp đã kết thúc.',
+}

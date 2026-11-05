@@ -1,3 +1,5 @@
+import { formatNumber } from './format.js'
+
 const STAGES = {
   queued: ['Đang chờ xử lý', 'Tác vụ đã được tiếp nhận và đang chờ worker.'],
   validating: ['Đang kiểm tra video', 'Kiểm tra đầu vào trước khi phân tích.'],
@@ -20,7 +22,7 @@ export function jobProgress(job) {
   return { label, detail: job?.error_message || detail, stage, status }
 }
 
-const count = (value) => Number(value ?? 0).toLocaleString('vi-VN')
+const count = (value) => formatNumber(Number(value ?? 0))
 
 /** Steps an upload job goes through, each done, current or pending (preparation skips OCR). */
 export function jobSteps(job) {

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TAB_ROUTES } from './routes.js'
 
-/** Adapter for FinalV1 `onTabChange(tab, sessionData)`: navigates, passing sessionData as route state. */
+/** `go(tab, sessionData)`: navigates by tab id or path, passing sessionData as route state for /search. */
 export function useTabNavigate() {
   const navigate = useNavigate()
   return useCallback(

@@ -4,6 +4,7 @@ import { reportService } from '../src/features/reports/services/reportService.js
 import { jobProgress } from '../src/lib/jobProgress.js'
 import { readDisplaySettings, SETTINGS_STORAGE_KEY } from '../src/lib/displaySettings.js'
 import { reportCsv } from '../src/lib/reportCsv.js'
+import { formatDateTime } from '../src/lib/format.js'
 
 beforeEach(() => {
   const values = new Map()
@@ -34,7 +35,7 @@ test('reports preserve server total, page offset, low confidence, review and cap
   assert.equal(page.items[0].machineStatusLabel, 'Đã đọc ký tự')
   assert.equal(page.items[0].confidenceLabel, 'Tin cậy thấp')
   assert.equal(page.items[0].statusLabel, 'Đã sửa')
-  assert.equal(page.items[0].timestampFormatted, new Date(item.captured_from).toLocaleString('vi-VN'))
+  assert.equal(page.items[0].timestampFormatted, formatDateTime(item.captured_from, { seconds: true }))
 })
 
 test('missing timestamps stay unknown; report outages are errors rather than empty lists', async () => {
@@ -61,4 +62,19 @@ test('CSV exports only supplied page, includes confidence and escapes filenames 
   assert.match(csv, /Tin cậy thấp/)
   assert.match(csv, /'=HYPERLINK\(""example""\)/)
   assert.equal(csv.split('\r\n').length, 2)
+})
+
+test('results filters reach the API and unread plates stay empty instead of echoing the search', async () => {
+  let requested
+  globalThis.fetch = async (url) => {
+    requested = new URL(url, 'http://localhost')
+    return Response.json({ items: [{ id: 'a1', machine_status: 'unreadable', sighting_count: 3, first_seen: '2026-11-01T01:00:00Z' }], total: 1 })
+  }
+  const page = await reportService.getCasePage({ search: 'abc1d23', match: 'fuzzy', origin: 'live', groupBy: 'sighting' })
+  assert.equal(requested.searchParams.get('match'), 'fuzzy')
+  assert.equal(requested.searchParams.get('origin'), 'live')
+  assert.equal(requested.searchParams.get('group_by'), 'sighting')
+  assert.equal(page.items[0].plate, '')
+  assert.equal(page.items[0].sightingCount, 3)
+  assert.equal(page.items[0].capturedAt, '2026-11-01T01:00:00Z')
 })

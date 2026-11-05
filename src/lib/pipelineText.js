@@ -1,10 +1,9 @@
 // Text for the live "pipeline" view: what each step of the worker does, its counters, and
 // one line per track (dropped, or read by OCR) from the SSE `trace` events.
 
-const number = (value, digits = 0) =>
-  value == null || !Number.isFinite(Number(value))
-    ? '—'
-    : Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits, minimumFractionDigits: digits })
+import { formatNumber } from './format.js'
+
+const number = (value, digits = 0) => formatNumber(value, digits)
 const percent = (part, whole) => (whole > 0 ? `${number((100 * part) / whole, 1)}%` : '—')
 const ms = (value) => (value == null ? '—' : `${number(value, 1)} ms`)
 const sum = (values) => Object.values(values || {}).reduce((total, value) => total + value, 0)

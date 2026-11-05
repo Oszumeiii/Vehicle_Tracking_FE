@@ -10,3 +10,11 @@ export function readDisplaySettings() {
     }
   } catch { return { ...DEFAULT_DISPLAY_SETTINGS } }
 }
+
+/** Saves to this browser only; returns false when storage is blocked. */
+export function saveDisplaySettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ ...readDisplaySettings(), ...settings, updatedAt: new Date().toISOString() }))
+    return true
+  } catch { return false }
+}

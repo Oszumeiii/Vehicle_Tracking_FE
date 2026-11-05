@@ -1,7 +1,11 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { AppShell } from './AppShell'
-import { RequireAuth } from './guards'
-import { LoginRoute, SearchRoute, ReportsPage, SettingsPage, VehiclesPage, JourneyPage, LiveToolsPage } from './RoutePages'
+import { RequireAdmin, RequireAuth } from './guards'
+import { LEGACY_REDIRECTS } from './routes'
+import {
+  AuditSection, JourneyPage, LabelingSection, LegacyRedirect, LivePage, LoginRoute, ManagePage, MediaSection,
+  ResultsPage, SearchRoute, SettingsSection, UsersSection,
+} from './RoutePages'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginRoute /> },
@@ -13,12 +17,28 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="/search" replace /> },
           { path: 'search', element: <SearchRoute /> },
-          { path: 'live', element: <LiveToolsPage key="live" mode="live" /> },
-          { path: 'evaluation', element: <LiveToolsPage key="labeling" mode="labeling" /> },
-          { path: 'results', element: <ReportsPage /> },
-          { path: 'vehicles', element: <VehiclesPage /> },
+          { path: 'live', element: <LivePage /> },
+          { path: 'results', element: <ResultsPage /> },
           { path: 'journey', element: <JourneyPage /> },
-          { path: 'settings', element: <SettingsPage /> },
+          {
+            path: 'manage',
+            element: <ManagePage />,
+            children: [
+              { index: true, element: <Navigate to="labeling" replace /> },
+              { path: 'labeling', element: <LabelingSection /> },
+              { path: 'media', element: <MediaSection /> },
+              { path: 'settings', element: <SettingsSection /> },
+              {
+                element: <RequireAdmin />,
+                children: [
+                  { path: 'users', element: <UsersSection /> },
+                  { path: 'audit', element: <AuditSection /> },
+                ],
+              },
+              { path: '*', element: <Navigate to="/manage" replace /> },
+            ],
+          },
+          ...Object.entries(LEGACY_REDIRECTS).map(([path, to]) => ({ path: path.slice(1), element: <LegacyRedirect to={to} /> })),
           { path: '*', element: <Navigate to="/search" replace /> },
         ],
       },

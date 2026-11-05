@@ -1,5 +1,7 @@
 // Journeys of a plate across cameras (GET /plates/{plate}/journey): query building and wording.
 
+import { formatNumber } from './format.js'
+
 /**
  * Default map centre when no camera has a location yet: Balneário Camboriú (SC, Brazil), where
  * the project's cameras are. The recognition model reads Brazilian plates (ICPR LRLPR).
@@ -102,7 +104,7 @@ export function legText(leg) {
   if (distance) parts.push(distance)
   else parts.push('chưa rõ khoảng cách')
   if (leg.speed_kmh !== null && leg.speed_kmh !== undefined)
-    parts.push(`${Math.round(leg.speed_kmh).toLocaleString('vi-VN')} km/h`)
+    parts.push(`${formatNumber(Math.round(leg.speed_kmh))} km/h`)
   return parts.join(' · ')
 }
 

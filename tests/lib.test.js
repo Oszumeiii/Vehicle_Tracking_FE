@@ -136,3 +136,11 @@ test('upload jobs show their steps and the running stage counters', () => {
   assert.equal(stageDetail({ status: 'running', stage: 'recognition', progress: { done: 0, total: 0 } }).percent, 100)
   assert.equal(stageDetail({ status: 'succeeded', stage: 'complete', progress: { done: 1, total: 1 } }), null)
 })
+
+test('similarity ranks exact above contained above one-off reads', async () => {
+  const { plateSimilarity, cleanPlateInput } = await import('../src/lib/plate.js')
+  assert.equal(plateSimilarity('ABC1D23', 'ABC-1D23'), 100)
+  assert.ok(plateSimilarity('ABC1D2', 'ABC1D23') > plateSimilarity('ABC1D23', 'ABC1D24'))
+  assert.equal(plateSimilarity('', 'ABC1D23'), 0)
+  assert.equal(cleanPlateInput(' abc-1d.23 '), 'ABC1D23')
+})

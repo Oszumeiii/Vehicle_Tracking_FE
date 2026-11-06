@@ -1,5 +1,6 @@
 import { API_BASE_URL, API_ORIGIN } from '../services/config.js'
 import { clearSession, getSessionToken } from '../services/session.js'
+import { currentAssetToken, ensureAssetToken, withAssetToken } from '../services/assetToken.js'
 import { errorMessage } from './errorMessages.js'
 
 /**
@@ -59,12 +60,17 @@ export async function http(path, { method = 'GET', body, blob = false, headers =
   return text ? JSON.parse(text) : null
 }
 
-/** URL usable in <img>/<video> tags, which cannot send headers: the backend also accepts ?token=. */
+/**
+ * URL usable in <img>/<video> tags, which cannot send headers: carries the signed, short-lived
+ * asset token (see refreshAssetToken), never the bearer token.
+ */
 export function tokenUrl(path) {
-  const url = resolveUrl(path)
-  const token = getSessionToken()
-  if (!token) return url
-  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+  return withAssetToken(resolveUrl(path), currentAssetToken(getSessionToken()))
+}
+
+/** Gets a new asset token when none is valid or half of its life has gone. */
+export function refreshAssetToken() {
+  return ensureAssetToken(getSessionToken(), () => http('/auth/asset-token', { method: 'POST' }))
 }
 
 /** Fetches a protected file and returns an object URL (caller revokes it). */

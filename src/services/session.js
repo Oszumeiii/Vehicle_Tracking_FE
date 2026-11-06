@@ -1,5 +1,8 @@
+import { clearAssetToken } from './assetToken.js'
+
 export const SESSION_KEY = 'vais_forensic_auth_session'
 export function clearSession() {
+  clearAssetToken()
   localStorage.removeItem(SESSION_KEY)
   sessionStorage.removeItem(SESSION_KEY)
   sessionStorage.removeItem('vehicle-tracking.token')

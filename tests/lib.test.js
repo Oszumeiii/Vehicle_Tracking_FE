@@ -24,7 +24,8 @@ test('relative paths go under /api/v2, absolute API and health paths stay as the
   assert.equal(resolveUrl('/recognition-jobs'), '/api/v2/recognition-jobs')
   assert.equal(resolveUrl('/api/v2/stream-sources'), '/api/v2/stream-sources')
   assert.equal(resolveUrl('/health/ready'), '/health/ready')
-  assert.equal(tokenUrl('/media/m1/content'), '/api/v2/media/m1/content?token=tok')
+  // No asset token yet: the bearer token is never put in the URL.
+  assert.equal(tokenUrl('/media/m1/content'), '/api/v2/media/m1/content')
 })
 
 test('object bodies are sent as JSON and 204 returns null', async () => {

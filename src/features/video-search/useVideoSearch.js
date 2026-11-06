@@ -185,6 +185,8 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     setJob({ status: 'queued' })
     try {
       const media = await mediaService.uploadMedia(file)
+      // The same file was uploaded before: the server keeps one copy.
+      if (media.duplicate) toast.info('Video này đã được tải lên trước đó; dùng lại bản đã có.')
       setSource((value) => ({ ...value, mediaId: media.id || media.media_id }))
       await startJob(media.id || media.media_id, file.name)
     } catch (error) {

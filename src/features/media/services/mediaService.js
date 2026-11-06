@@ -15,7 +15,8 @@ export const mediaService = {
   async uploadMedia(file) {
     const formData = new FormData()
     formData.append('file', file)
-    return await apiRequest('/media', {
+    // reuse=true: uploading the same file again returns the copy already on the server.
+    return await apiRequest('/media?reuse=true', {
       method: 'POST',
       body: formData,
     })

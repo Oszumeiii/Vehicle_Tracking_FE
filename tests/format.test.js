@@ -34,3 +34,13 @@ test('numbers, percentages, sizes and long names', () => {
   assert.equal(name.length, 18)
   assert.ok(name.endsWith('.mp4') && name.includes('…'))
 })
+
+test('storage level follows the free-space guard', async () => {
+  const { storageLevel } = await import('../src/lib/storage.js')
+  const GB = 2 ** 30
+  assert.equal(storageLevel({ free_bytes: 4 * GB, min_free_bytes: 5 * GB }), 'low')
+  assert.equal(storageLevel({ free_bytes: 7 * GB, min_free_bytes: 5 * GB }), 'warn')
+  assert.equal(storageLevel({ free_bytes: 11 * GB, min_free_bytes: 5 * GB }), 'ok')
+  assert.equal(storageLevel({ free_bytes: 1, min_free_bytes: 0 }), 'ok')
+  assert.equal(storageLevel({ free_bytes: null, min_free_bytes: 5 * GB }), 'ok')
+})

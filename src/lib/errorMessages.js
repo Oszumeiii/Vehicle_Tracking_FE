@@ -19,6 +19,7 @@ const DETAILS = {
   'Database is unavailable or not migrated.': 'Cơ sở dữ liệu chưa sẵn sàng.',
   'Start time exceeds end time.': 'Thời điểm bắt đầu phải trước thời điểm kết thúc.',
   'Plate query cannot be empty.': 'Vui lòng nhập biển số cần tìm.',
+  'Not enough free disk space on the server; free some space before uploading.': 'Ổ đĩa máy chủ gần đầy; xóa bớt dữ liệu trước khi tải video lên.',
   'Plate must have 1-16 characters.': 'Biển số phải có từ 1 đến 16 ký tự.',
   'File is empty.': 'Tệp rỗng.',
   'file is required.': 'Vui lòng chọn tệp.',

@@ -2,10 +2,28 @@ import React, { useState, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AuthContext } from './AuthContext'
 import { authService } from '../services/authService'
+import { refreshAssetToken } from '../../../lib/http.js'
+
+const ASSET_CHECK_MS = 5 * 60000
 
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient()
   const [session, setSession] = useState(() => authService.getCurrentSession())
+  // Image and video URLs need the asset token: render the app once it is there (or failed).
+  const [assetsFor, setAssetsFor] = useState(null)
+  const token = session?.token || null
+
+  useEffect(() => {
+    if (!token) return undefined
+    let cancelled = false
+    const refresh = () => refreshAssetToken().catch(() => {}).finally(() => { if (!cancelled) setAssetsFor(token) })
+    refresh()
+    const timer = setInterval(refresh, ASSET_CHECK_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [token])
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -39,7 +57,7 @@ export function AuthProvider({ children }) {
     logout,
   }
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>{token && assetsFor !== token ? null : children}</AuthContext.Provider>
 }
 
 export default AuthProvider

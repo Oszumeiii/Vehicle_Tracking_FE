@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cameraSnapshot, liveView } from '../../api/live.js'
-import { authHeader, resolveUrl, tokenUrl } from '../../lib/http.js'
+import { authHeader, refreshAssetToken, resolveUrl, tokenUrl } from '../../lib/http.js'
 import { demoPositionFromStats, demoTarget, loopDistance } from '../../lib/livePlayback.js'
 
 const FRAME = 'relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900'
@@ -103,6 +103,17 @@ function HlsPlayer({ url, delay, onFailed }) {
   )
 }
 
+let lastReload = 0
+function reloadWithFreshToken(video, url) {
+  if (Date.now() - lastReload < 30000) return // at most twice a minute, so a broken file does not loop
+  lastReload = Date.now()
+  refreshAssetToken().then(() => {
+    const at = video.currentTime
+    video.src = tokenUrl(url)
+    video.addEventListener('loadedmetadata', () => { video.currentTime = at }, { once: true })
+  }).catch(() => {})
+}
+
 /** The demo file itself, kept where the live process is (it replays the file at real speed). */
 function DemoPlayer({ url, view, stats, upload }) {
   const ref = useRef(null)
@@ -129,7 +140,8 @@ function DemoPlayer({ url, view, stats, upload }) {
   }, [url])
   return (
     <Framed note={`${upload ? `Video tải lên phát như camera live${view.loop === false ? ', một lần' : ', lặp lại'}` : 'Video demo'}; đồng bộ với vị trí đang nhận diện.`}>
-      <video autoPlay className={MEDIA} loop={view.loop !== false} muted playsInline ref={ref} src={tokenUrl(url)} />
+      {/* A long-playing video may outlive its asset token: reload it with a fresh one. */}
+      <video autoPlay className={MEDIA} loop={view.loop !== false} muted onError={(event) => reloadWithFreshToken(event.currentTarget, url)} playsInline ref={ref} src={tokenUrl(url)} />
     </Framed>
   )
 }

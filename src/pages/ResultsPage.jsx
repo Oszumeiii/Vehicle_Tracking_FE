@@ -9,7 +9,7 @@ import { reportCsv } from '../lib/reportCsv'
 import { REVIEW_STATUS } from '../lib/labels'
 import { formatDateTime, formatNumber, formatRelative, truncateMiddle } from '../lib/format'
 import {
-  Badge, Button, ConfidenceBadge, Drawer, EmptyState, ErrorState, EvidenceImage, Page, PlateBadge, PlateInput,
+  Badge, Button, ConfidenceBadge, Drawer, EmptyState, ErrorState, EvidenceImage, Notice, Page, PlateBadge, PlateInput,
   SegmentedControl, Select, SkeletonList, StatusBadge, Table, Td, Th, Toolbar, Tr, useShortcut,
 } from '../ui'
 import { useMediaQuery } from '../ui/useMediaQuery'
@@ -61,10 +61,10 @@ export function ResultsPage() {
   useShortcut('/', useCallback(() => plateRef.current?.focus(), []))
 
   const query = useQuery({
-    queryKey: ['results', filters.search, filters.match, filters.status, filters.origin, filters.view, filters.page],
+    queryKey: ['results', filters.search, filters.match, filters.status, filters.origin, filters.view, filters.queue, filters.page],
     queryFn: ({ signal }) => reportService.getCasePage({
       search: filters.search, match: filters.match, status: filters.status, origin: filters.origin,
-      groupBy: filters.view === 'plates' ? 'sighting' : undefined,
+      groupBy: filters.view === 'plates' && !filters.queue ? 'sighting' : undefined, queue: filters.queue,
       limit: PAGE_SIZE, offset: (filters.page - 1) * PAGE_SIZE, signal,
     }),
     placeholderData: keepPreviousData,
@@ -77,9 +77,11 @@ export function ResultsPage() {
   const total = query.data?.total ?? 0
   const offset = (filters.page - 1) * PAGE_SIZE
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const selectedIndex = items.findIndex((item) => item.rawId === selectedId)
+  // In quick review the first read opens by itself; reviewing one moves on to the next.
+  const openId = selectedId ?? (filters.queue ? items[0]?.rawId ?? null : null)
+  const selectedIndex = items.findIndex((item) => item.rawId === openId)
   const selected = selectedIndex >= 0 ? items[selectedIndex] : null
-  const hasFilters = Boolean(filters.search || filters.status !== 'all' || filters.origin !== 'all')
+  const hasFilters = Boolean(filters.search || filters.status !== 'all' || filters.origin !== 'all' || filters.queue)
 
   const clearFilters = () => { setPlateDraft(''); setSearchParams(filters.view === 'plates' ? { view: 'plates' } : {}); setSelectedId(null) }
   const openVideo = (item) => go('dashboard', {
@@ -133,6 +135,14 @@ export function ResultsPage() {
           <option value="upload">Video tải lên</option>
           <option value="live">Camera live</option>
         </Select>
+        <Button
+          variant={filters.queue ? 'primary' : 'secondary'}
+          icon="bolt"
+          onClick={() => update({ queue: !filters.queue })}
+          title="Lần lượt duyệt các biển camera live có độ tin cậy thấp, ảnh đủ lớn, chưa ai duyệt"
+        >
+          {filters.queue ? 'Đang duyệt nhanh' : 'Duyệt nhanh'}
+        </Button>
         {hasFilters && <Button variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button>}
         <SegmentedControl
           className="sm:ml-auto"
@@ -146,6 +156,11 @@ export function ResultsPage() {
         />
       </Toolbar>
 
+      {filters.queue && (
+        <Notice className="mb-4" title={`Duyệt nhanh: còn ${formatNumber(total)} biển tin cậy thấp chưa duyệt`}>
+          Biển camera live có ảnh crop từ 50 px, độ tin cậy dưới ngưỡng, sắp từ tin cậy cao xuống thấp. Xem 5 ảnh rồi Xác nhận, Sửa hoặc đánh dấu Không đọc được; biển kế tiếp tự mở.
+        </Notice>
+      )}
       <div className="flex min-w-0 items-start gap-5">
         <div className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white" aria-busy={query.isFetching}>
           {query.isPending ? (
@@ -174,7 +189,7 @@ export function ResultsPage() {
               </thead>
               <tbody>
                 {items.map((item) => (
-                  <Tr key={item.rawId} selected={item.rawId === selectedId} onClick={() => setSelectedId(item.rawId === selectedId ? null : item.rawId)}>
+                  <Tr key={item.rawId} selected={item.rawId === openId} onClick={() => setSelectedId(item.rawId === openId ? null : item.rawId)}>
                     {!(wide && selected) && <Td><EvidenceImage src={item.croppedPlateImage} alt="" ratio="3 / 1" className="w-24" label="" /></Td>}
                     <Td>
                       <div className="flex flex-wrap items-center gap-1.5">

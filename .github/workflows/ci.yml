@@ -23,4 +23,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      # End-to-end tests need a running backend (e2e/README.md); CI only checks that they load.
+      - run: npx playwright test --list
       - run: npm run build

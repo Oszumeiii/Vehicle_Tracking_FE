@@ -111,7 +111,7 @@ export function CameraSettings({ camera, cameras, active, onSaved, onDeleted }) 
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <h3 className="mb-1 text-base font-semibold text-slate-900">Vùng loại trừ</h3>
+        <h3 className="mb-1 text-base font-semibold text-slate-900">Vùng nhận diện và vùng loại trừ</h3>
         <ZoneEditor camera={camera} key={camera.id} onSaved={onSaved} />
       </section>
       <section>

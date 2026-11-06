@@ -49,6 +49,15 @@ export function mapResult(item) {
   }
 }
 
+/** Query of the review queue (GET /recognition-results). */
+export const REVIEW_QUEUE = {
+  origin: 'live',
+  review_status: 'pending',
+  confidence_status: 'low_confidence',
+  min_crop_width: '50',
+  order: 'confidence',
+}
+
 export const reportService = {
   async getCases(options = {}) {
     return (await reportService.getCasePage(options)).items
@@ -58,13 +67,15 @@ export const reportService = {
    * match: 'contains' (default), 'exact' or 'fuzzy' (look-alike misreads, nearest first).
    * groupBy 'sighting' returns one row per vehicle sighting with sighting_count / first_seen / last_seen.
    */
-  async getCasePage({ search = '', status = 'all', match = 'contains', origin = 'all', groupBy, limit = 25, offset = 0, signal } = {}) {
+  async getCasePage({ search = '', status = 'all', match = 'contains', origin = 'all', groupBy, queue = false, limit = 25, offset = 0, signal } = {}) {
     const cleanPlate = search.trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
     if (cleanPlate) { params.set('plate', cleanPlate); params.set('match', match) }
     if (status !== 'all') params.set('review_status', status === 'verified' ? 'confirmed' : status)
     if (origin !== 'all') params.set('origin', origin)
     if (groupBy) params.set('group_by', groupBy)
+    // Review queue: unreviewed low-confidence live reads with readable-size crops, most confident first.
+    if (queue) for (const [key, value] of Object.entries(REVIEW_QUEUE)) params.set(key, value)
     const data = await http(`/recognition-results?${params}`, { signal })
     const items = (data.items || []).map(mapResult)
     return { items, total: Number(data.total ?? items.length), limit, offset }

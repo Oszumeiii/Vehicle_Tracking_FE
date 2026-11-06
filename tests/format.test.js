@@ -44,3 +44,22 @@ test('storage level follows the free-space guard', async () => {
   assert.equal(storageLevel({ free_bytes: 1, min_free_bytes: 0 }), 'ok')
   assert.equal(storageLevel({ free_bytes: null, min_free_bytes: 5 * GB }), 'ok')
 })
+
+test('a detection region must cover at least a tenth of the frame each way', async () => {
+  const { validRoi, roiArea } = await import('../src/lib/roi.js')
+  assert.equal(validRoi([0.42, 0.3, 1, 1]), true)
+  assert.equal(validRoi([0, 0, 0.05, 1]), false)
+  assert.equal(validRoi([0.5, 0.5, 0.4, 1]), false)
+  assert.equal(validRoi([0, 0, 1]), false)
+  assert.equal(validRoi(null), false)
+  assert.equal(Math.round(roiArea([0.42, 0.3, 1, 1]) * 100), 41)
+  assert.equal(roiArea(null), 1)
+})
+
+test('the review queue asks for unreviewed low-confidence live reads, most confident first', async () => {
+  const { readResultFilters, writeResultFilters } = await import('../src/lib/resultFilters.js')
+  const filters = readResultFilters(new URLSearchParams('queue=1'))
+  assert.equal(filters.queue, true)
+  assert.equal(writeResultFilters(filters).toString(), 'queue=1')
+  assert.equal(readResultFilters(new URLSearchParams('')).queue, false)
+})

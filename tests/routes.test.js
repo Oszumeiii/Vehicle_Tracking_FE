@@ -16,10 +16,10 @@ test('old links land on the merged screens and keep their query', () => {
 
 test('result filters round-trip through the URL and ignore junk', () => {
   const filters = readResultFilters(new URLSearchParams('plate=abc1d23&match=fuzzy&status=pending&origin=live&view=plates&page=3'))
-  assert.deepEqual(filters, { search: 'ABC1D23', match: 'fuzzy', status: 'pending', origin: 'live', view: 'plates', page: 3 })
+  assert.deepEqual(filters, { search: 'ABC1D23', match: 'fuzzy', status: 'pending', origin: 'live', view: 'plates', queue: false, page: 3 })
   assert.equal(writeResultFilters(filters).toString(), 'plate=ABC1D23&match=fuzzy&status=pending&origin=live&view=plates&page=3')
   const junk = readResultFilters(new URLSearchParams('match=regex&status=x&origin=mars&page=-2'))
-  assert.deepEqual(junk, { search: '', match: 'contains', status: 'all', origin: 'all', view: 'reads', page: 1 })
+  assert.deepEqual(junk, { search: '', match: 'contains', status: 'all', origin: 'all', view: 'reads', queue: false, page: 1 })
   // The match mode only matters with a plate, and defaults are left out.
   assert.equal(writeResultFilters({ ...junk, match: 'fuzzy' }).toString(), '')
 })

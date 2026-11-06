@@ -112,4 +112,4 @@ The FinalV1 interface includes the existing Camera live and labeling workspaces.
 
 `VITE_API_URL` defaults to `/api/v2`. During development, `VITE_BACKEND_URL` configures the Vite proxy (default `http://127.0.0.1:3000`). For a separate production API origin, set `VITE_API_URL` to the full API v2 URL and configure backend CORS.
 
-Run `npm test` for session/authentication regression tests, `npm run lint` for static checks, and `npm run build` for the production bundle. Live inference requires the backend worker and its model/source dependencies.
+Run `npm test` for session/authentication regression tests, `npm run lint` for static checks, and `npm run build` for the production bundle. `npm run e2e` runs the Playwright end-to-end tests in a real browser against a running backend (account in `E2E_EMAIL` / `E2E_PASSWORD`; see `e2e/README.md`). Live inference requires the backend worker and its model/source dependencies.

@@ -39,6 +39,12 @@ VITE_BACKEND_URL=http://127.0.0.1:3000
 
 Bản build chạy khác origin thì đặt `VITE_API_URL=http://<backend>/api/v2` và thêm origin của FE vào `CORS_ORIGINS` của backend.
 
+Mở dev server ra Internet qua tunnel (Tailscale Funnel, Cloudflare Tunnel): Vite chặn tên miền lạ, nên khai báo tên miền đó trong `.env.local`, cách nhau bằng dấu phẩy, dấu chấm đầu cho cả tên miền con. Backend nên đặt `PLATE_TRUST_PROXY=loopback` để thấy IP thật của người dùng.
+
+```env
+VITE_ALLOWED_HOSTS=.ts.net
+```
+
 ## Màn hình
 
 | Menu | Đường dẫn | Nội dung |

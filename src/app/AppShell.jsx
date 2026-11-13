@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { TopNavBar } from '../components/layout/TopNavBar'
 import { SideNavBar, useBackendHealth } from '../components/layout/SideNavBar'
+import { SystemAlerts } from '../components/layout/SystemAlerts'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 
 function OfflineBar() {
@@ -30,6 +31,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopNavBar menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((open) => !open)} />
         <OfflineBar />
+        <SystemAlerts />
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-hidden focus:outline-none">
           <Suspense fallback={<div role="status" className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">Đang tải trang…</div>}>
             <Outlet />

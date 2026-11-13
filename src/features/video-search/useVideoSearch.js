@@ -7,7 +7,6 @@ import { describe, MACHINE_STATUS } from '../../lib/labels'
 import { cleanPlateInput, plateSimilarity } from '../../lib/plate'
 import { readDisplaySettings } from '../../lib/displaySettings'
 
-const DEFAULT_PIPELINE = 'pbl6-resnet34c-joint5-v1'
 const METHODS = { joint_multiframe: 'Đọc ghép nhiều khung hình', single_image: 'Đọc một ảnh' }
 
 function parseBox(raw) {
@@ -88,7 +87,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   const [phase, setPhase] = useState('idle') // idle | uploading | processing | ready | empty
   const [scanning, setScanning] = useState(false)
   const [pipelines, setPipelines] = useState([])
-  const [pipelineId, setPipelineId] = useState(DEFAULT_PIPELINE)
+  const [pipelineId, setPipelineId] = useState('')
   const [topK, setTopK] = useState(settings.topK)
   const [player, setPlayer] = useState({ time: 0, duration: 0, playing: false, rate: 1, muted: false })
 
@@ -162,7 +161,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   }, [loadJob, toast])
 
   const startJob = useCallback(async (mediaId, name) => {
-    const created = await jobService.createJob({ media_id: mediaId, pipeline_id: pipelineId || DEFAULT_PIPELINE, input_mode: 'scene' })
+    const created = await jobService.createJob({ media_id: mediaId, pipeline_id: pipelineId, input_mode: 'scene' })
     setJobId(created.job_id)
     setJob({ status: 'queued', created_at: new Date().toISOString() })
     follow(created.job_id, name)

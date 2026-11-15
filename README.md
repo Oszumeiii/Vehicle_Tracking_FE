@@ -39,6 +39,14 @@ VITE_BACKEND_URL=http://127.0.0.1:3000
 
 Bản build chạy khác origin thì đặt `VITE_API_URL=http://<backend>/api/v2` và thêm origin của FE vào `CORS_ORIGINS` của backend.
 
+Đưa FE lên Vercel (backend vẫn chạy ở máy khác): `vercel.json` đã khai báo build Vite và trả `index.html` cho mọi đường dẫn của SPA. Trong project Vercel đặt biến môi trường `VITE_API_URL=https://<tên miền backend>/api/v2` (biến này ghi đè `.env`), rồi thêm `https://<project>.vercel.app` vào `CORS_ORIGINS` của backend và khởi động lại API. Trình duyệt gọi thẳng backend, nên upload, SSE và video không đi qua Vercel.
+
+```bash
+npx vercel link
+npx vercel env add VITE_API_URL production
+npx vercel deploy --prod
+```
+
 Mở dev server ra Internet qua tunnel (Tailscale Funnel, Cloudflare Tunnel): Vite chặn tên miền lạ, nên khai báo tên miền đó trong `.env.local`, cách nhau bằng dấu phẩy, dấu chấm đầu cho cả tên miền con. Backend nên đặt `PLATE_TRUST_PROXY=loopback` để thấy IP thật của người dùng.
 
 ```env

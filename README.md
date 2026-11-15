@@ -47,6 +47,8 @@ npx vercel env add VITE_API_URL production
 npx vercel deploy --prod
 ```
 
+Sau lần đầu, GitHub Actions tự deploy: job `Deploy to Vercel` trong `.github/workflows/ci.yml` chạy khi nhánh `main` có commit mới và các bước kiểm tra đã đạt. Job cần secret `VERCEL_TOKEN` của repo (token tạo ở Vercel, Account Settings → Tokens); chưa có secret thì job bỏ qua việc deploy. Đổi project Vercel thì sửa `VERCEL_ORG_ID` và `VERCEL_PROJECT_ID` trong workflow theo `.vercel/project.json`.
+
 Mở dev server ra Internet qua tunnel (Tailscale Funnel, Cloudflare Tunnel): Vite chặn tên miền lạ, nên khai báo tên miền đó trong `.env.local`, cách nhau bằng dấu phẩy, dấu chấm đầu cho cả tên miền con. Backend nên đặt `PLATE_TRUST_PROXY=loopback` để thấy IP thật của người dùng.
 
 ```env

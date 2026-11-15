@@ -26,3 +26,28 @@ jobs:
       # End-to-end tests need a running backend (e2e/README.md); CI only checks that they load.
       - run: npx playwright test --list
       - run: npm run build
+
+  # Publishes main to Vercel once the checks pass. Vercel builds the uploaded source with the
+  # project's own settings (VITE_API_URL), so the backend address is not kept in this repository.
+  deploy:
+    name: Deploy to Vercel
+    needs: web
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_ORG_ID: team_dfr6VLtMMMZLI3q2i1mWPcoI
+      VERCEL_PROJECT_ID: prj_u5MD14SVVshxnPKCtvd9jqP7lJ6j
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::notice::VERCEL_TOKEN is not set, so nothing was deployed."
+            exit 0
+          fi
+          npx --yes vercel@65.16.0 deploy --prod --yes --token "$VERCEL_TOKEN"

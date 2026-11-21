@@ -2,6 +2,7 @@ import { ApiError, request } from './client.js'
 import { tokenUrl } from '../lib/http.js'
 import { CONFIDENCE_STATUS } from '../lib/labels.js'
 import { journeyPath } from '../lib/journey.js'
+import { cameraPipeline, defaultLivePipeline, pipelineSettings } from '../lib/pipelines.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
 
@@ -89,26 +90,34 @@ export async function cameraSnapshot(id) {
  */
 export const liveView = (id) => request(`/api/v2/stream-sources/${id}/live-view`)
 
-/** The ready five-frame recognition pipeline, the only kind a live session accepts. */
-export async function livePipeline() {
-  const { items } = await request('/api/v2/pipelines')
-  const ready = items.find((p) => p.task === 'recognize' && p.media_types.includes('video') && p.ready)
-  if (!ready) throw new ApiError(503, 'Chưa có pipeline nhận diện video sẵn sàng cho camera live.')
-  return ready
-}
+/** Every pipeline the server offers (lib/pipelines.js picks the ones a live camera can run). */
+export const listPipelines = async () => (await request('/api/v2/pipelines')).items
 
-export async function startSession(cameraId, maxHeight = 1080) {
-  const pipeline = await livePipeline()
-  return request(`/api/v2/stream-sources/${cameraId}/sessions`, {
+const NO_PIPELINE = 'Chưa có pipeline nhận diện video sẵn sàng cho camera live.'
+
+/** Start a session with the camera's own pipeline when it is ready, else the default one. */
+export async function startSession(camera, maxHeight = 1080) {
+  const pipeline = cameraPipeline(camera, await listPipelines())
+  if (!pipeline) throw new ApiError(503, NO_PIPELINE)
+  return request(`/api/v2/stream-sources/${camera.id}/sessions`, {
     method: 'POST',
     body: { pipeline_id: pipeline.id, max_height: maxHeight },
   })
 }
 
+/** Choose the pipeline a camera runs from its next session (24/7 restarts included). */
+export const setCameraPipeline = (camera, pipelineId) =>
+  updateCamera(camera.id, { auto_settings: pipelineSettings(camera, pipelineId) })
+
 export const stopSession = (id) => request(`/api/v2/live-sessions/${id}/stop`, { method: 'POST' })
 
 export async function setAlwaysOn(camera, enabled) {
-  const auto = enabled && !camera.auto_settings?.pipeline_id ? { auto_settings: { pipeline_id: (await livePipeline()).id } } : {}
+  let auto = {}
+  if (enabled && !camera.auto_settings?.pipeline_id) {
+    const pipeline = defaultLivePipeline(await listPipelines())
+    if (!pipeline) throw new ApiError(503, NO_PIPELINE)
+    auto = { auto_settings: pipelineSettings(camera, pipeline.id) }
+  }
   return updateCamera(camera.id, { always_on: enabled, ...auto })
 }
 

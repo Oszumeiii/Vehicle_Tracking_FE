@@ -3,7 +3,7 @@ import { confidenceLabels, evidenceUrl, resultDetail, videoInfo, videoSrc } from
 import { MaterialIcon } from '../../components/common/MaterialIcon'
 import { CONFIDENCE_STATUS, describe } from '../../lib/labels'
 import { formatClock, formatNumber, formatRelative } from '../../lib/format'
-import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, cx } from '../../ui'
+import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, ZoomPan, cx } from '../../ui'
 
 /** Crop thumbnail loaded with the Bearer token; the object URL is revoked on unmount. */
 function Crop({ detectionId, resultId }) {
@@ -34,19 +34,79 @@ function Crop({ detectionId, resultId }) {
   )
 }
 
-/** A whole source frame with the detected plate outlined (bbox in frame pixels). */
-function FrameWithBox({ frame, index }) {
-  const [size, setSize] = useState(null)
-  const box = frame.bbox && size
-    ? {
-        left: `${(frame.bbox[0] / size.width) * 100}%`, top: `${(frame.bbox[1] / size.height) * 100}%`,
-        width: `${((frame.bbox[2] - frame.bbox[0]) / size.width) * 100}%`, height: `${((frame.bbox[3] - frame.bbox[1]) / size.height) * 100}%`,
-      }
-    : null
+/** The plate box as fractions of the frame ([x1, y1, x2, y2]), once the frame's size is known. */
+function plateBox(frame, size) {
+  if (!frame.bbox || !size) return null
+  const [x1, y1, x2, y2] = frame.bbox
+  return [x1 / size.width, y1 / size.height, x2 / size.width, y2 / size.height]
+}
+
+/** Outline of the plate; its border thins as the picture is zoomed so it stays 2px on screen. */
+function PlateOutline({ box, scale = 1 }) {
+  if (!box) return null
   return (
-    <div className="relative overflow-hidden rounded-md bg-slate-900" style={{ aspectRatio: size ? `${size.width} / ${size.height}` : '16 / 9' }}>
-      <img alt={`Khung hình ${index + 1}`} loading="lazy" onLoad={(event) => setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} src={frame.src} className="h-full w-full object-contain" />
-      {box && <span aria-hidden="true" className="absolute rounded-sm border-2 border-blue-400" style={box} />}
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute rounded-sm border-solid border-blue-400"
+      style={{
+        left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${(box[2] - box[0]) * 100}%`, height: `${(box[3] - box[1]) * 100}%`,
+        borderWidth: `${2 / scale}px`,
+      }}
+    />
+  )
+}
+
+const naturalSize = (event) => ({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+
+/** A whole source frame with the detected plate outlined (bbox in frame pixels); a click zooms in on it. */
+function FrameWithBox({ frame, index, onOpen }) {
+  const [size, setSize] = useState(null)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Phóng to khung hình này, căn vào biển số"
+      className="group relative block w-full cursor-zoom-in overflow-hidden rounded-md bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+      style={{ aspectRatio: size ? `${size.width} / ${size.height}` : '16 / 9' }}
+    >
+      <img alt={`Khung hình ${index + 1}`} loading="lazy" onLoad={(event) => setSize(naturalSize(event))} src={frame.src} className="h-full w-full object-contain" />
+      <PlateOutline box={plateBox(frame, size)} />
+      <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-slate-900/75 px-1.5 py-0.5 text-xs text-white">
+        <MaterialIcon name="zoom_in" className="text-[12px]" />Phóng to
+      </span>
+    </button>
+  )
+}
+
+/** One keyframe at full size, starting zoomed in on its plate. */
+function ZoomedFrame({ frame, index }) {
+  const [size, setSize] = useState(null)
+  const box = plateBox(frame, size)
+  return (
+    <div className="relative w-full overflow-hidden rounded-md bg-slate-900" style={{ aspectRatio: size ? `${size.width} / ${size.height}` : '16 / 9' }}>
+      <ZoomPan focus={box} label={`Khung hình ${index + 1}`} arrowPan overlay={(view) => <PlateOutline box={box} scale={view.scale} />}>
+        <img alt={`Khung hình ${index + 1}, phóng to`} draggable={false} onLoad={(event) => setSize(naturalSize(event))} src={frame.src} className="h-full w-full select-none object-contain" />
+      </ZoomPan>
+    </div>
+  )
+}
+
+/** The zoomed keyframe with the way back to all frames and to its neighbours in the track. */
+function FrameZoom({ frames, index, onIndex, onBack }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <ZoomedFrame frame={frames[index]} index={index} key={frames[index].id} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" icon="grid" onClick={onBack}>Tất cả khung hình</Button>
+        {frames.length > 1 && (
+          <>
+            <Button size="sm" icon="chevron_left" disabled={index === 0} onClick={() => onIndex(index - 1)}>Khung trước</Button>
+            <span className="text-sm text-slate-600 tabular">{index + 1}/{frames.length}</span>
+            <Button size="sm" iconRight="chevron_right" disabled={index === frames.length - 1} onClick={() => onIndex(index + 1)}>Khung sau</Button>
+          </>
+        )}
+        <p className="min-w-0 flex-1 text-sm text-slate-500">Cuộn chuột hoặc chụm hai ngón để phóng to, kéo để di chuyển, nhấp đúp để phóng to hoặc trở lại.</p>
+      </div>
     </div>
   )
 }
@@ -93,6 +153,7 @@ function TrackVideo({ track, onRecording }) {
 /** Keyframes still stored for one track (retention may keep only one), plus its video. */
 export function TrackEvidence({ track, onClose, onRecording }) {
   const [frames, setFrames] = useState(null)
+  const [zoomed, setZoomed] = useState(null)
   useEffect(() => {
     const urls = []
     let cancelled = false
@@ -113,15 +174,25 @@ export function TrackEvidence({ track, onClose, onRecording }) {
     <Modal
       open
       onClose={onClose}
-      size="lg"
+      size={zoomed === null ? 'lg' : 'xl'}
       title={track.text ? `Biển ${track.text}` : 'Không đọc được biển số'}
       description={`${formatClock(track.capturedFrom)} · ${confidenceLabels[track.status] || 'Chưa đánh giá độ tin cậy'}`}
     >
       <div className="flex flex-col gap-4">
-        <TrackVideo onRecording={onRecording && ((at) => { onClose(); onRecording(at) })} track={track} />
-        {frames === null && <p className="flex items-center gap-2 text-sm text-slate-500"><Spinner size="sm" />Đang tải khung hình…</p>}
-        {frames?.length === 0 && <p className="text-sm text-slate-500">Khung hình đã được dọn theo thời hạn lưu; ảnh biển số vẫn còn.</p>}
-        {frames?.length > 0 && <div className="grid gap-2 sm:grid-cols-2">{frames.map((frame, index) => <FrameWithBox key={frame.id} frame={frame} index={index} />)}</div>}
+        {zoomed !== null && frames?.[zoomed] ? (
+          <FrameZoom frames={frames} index={zoomed} onIndex={setZoomed} onBack={() => setZoomed(null)} />
+        ) : (
+          <>
+            <TrackVideo onRecording={onRecording && ((at) => { onClose(); onRecording(at) })} track={track} />
+            {frames === null && <p className="flex items-center gap-2 text-sm text-slate-500"><Spinner size="sm" />Đang tải khung hình…</p>}
+            {frames?.length === 0 && <p className="text-sm text-slate-500">Khung hình đã được dọn theo thời hạn lưu; ảnh biển số vẫn còn.</p>}
+            {frames?.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {frames.map((frame, index) => <FrameWithBox key={frame.id} frame={frame} index={index} onOpen={() => setZoomed(index)} />)}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </Modal>
   )

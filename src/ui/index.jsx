@@ -4,5 +4,6 @@ export { Badge, StatusDot, StatusBadge, PlateBadge, ConfidenceBadge, Spinner, Sk
 export { Modal, ConfirmDialog, Drawer, Menu } from './overlays'
 export { usePageTitle, Page, PageHeader, Card, Toolbar, Tabs, SubNav, DetailList, Table, Th, Td, Tr } from './layout'
 export { EvidenceImage } from './image'
+export { ZoomPan } from './zoom'
 export { useShortcut } from './useShortcut'
 export { ToastProvider, useToast } from './toast'

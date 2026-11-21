@@ -1,18 +1,151 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cameraSnapshot, liveView } from '../../api/live.js'
 import { authHeader, refreshAssetToken, resolveUrl, tokenUrl } from '../../lib/http.js'
-import { demoPositionFromStats, demoTarget, loopDistance } from '../../lib/livePlayback.js'
+import { formatDuration } from '../../lib/format.js'
+import { demoPositionFromStats, demoTarget, loopDistance, secondsBehind, stepWithin } from '../../lib/livePlayback.js'
+import { Button, ZoomPan, cx } from '../../ui'
 
 const FRAME = 'relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900'
 const MEDIA = 'h-full w-full object-contain'
+const STEP_SECONDS = 5
+const PLAYER_LABEL = 'Hình camera. Phím cách: tạm dừng hoặc phát; mũi tên trái, phải: lùi, tiến 5 giây'
 
-/** Player frame with a one-line caption under it. */
-function Framed({ children, note }) {
+/** Player frame with a caption (or the viewing controls) under it. */
+function Framed({ children, note, bar, frameProps }) {
+  const { className, ...rest } = frameProps || {}
   return (
     <figure className="min-w-0">
-      <div className={FRAME}>{children}</div>
-      {note && <figcaption className="mt-1.5 text-sm text-slate-500">{note}</figcaption>}
+      <div className={cx(FRAME, className)} {...rest}>{children}</div>
+      {bar || (note && <figcaption className="mt-1.5 text-sm text-slate-500">{note}</figcaption>)}
     </figure>
+  )
+}
+
+/**
+ * Pausing what the viewer sees, apart from recognition (which keeps running on the server).
+ * Detached, the video no longer follows the live position: it can be paused, played, stepped
+ * 5 s back or forward (never past `edge()`, what recognition or the recording has reached) and
+ * zoomed. `goLive()` puts it back on the live position.
+ */
+function useDetach(ref, positions) {
+  const [detached, setDetached] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [timing, setTiming] = useState({ lag: null, canBack: false, canForward: false })
+  const detachedRef = useRef(false)
+  const latest = useRef(positions)
+  useEffect(() => { latest.current = positions })
+
+  // Read from the video in handlers and timers only (never while rendering).
+  const measure = () => {
+    const video = ref.current
+    if (!video) return
+    const { edge, start, behind } = latest.current
+    const position = video.currentTime
+    setTiming({ lag: behind(), canBack: position - start() > 0.05, canForward: edge() - position > 0.05 })
+  }
+  const measureRef = useRef(measure)
+  useEffect(() => { measureRef.current = measure })
+  useEffect(() => {
+    const video = ref.current
+    if (!detached || !video) return undefined
+    const update = () => measureRef.current()
+    const timer = setInterval(update, 500) // keeps "chậm x giây" current while playing back
+    video.addEventListener('seeked', update)
+    return () => {
+      clearInterval(timer)
+      video.removeEventListener('seeked', update)
+    }
+  }, [detached, ref])
+  useEffect(() => {
+    const video = ref.current
+    if (!video) return undefined
+    const update = () => setPaused(video.paused)
+    video.addEventListener('play', update)
+    video.addEventListener('pause', update)
+    return () => {
+      video.removeEventListener('play', update)
+      video.removeEventListener('pause', update)
+    }
+  }, [ref])
+
+  const detach = () => {
+    detachedRef.current = true
+    setDetached(true)
+    ref.current?.pause()
+    measure()
+  }
+  const live = () => {
+    detachedRef.current = false
+    setDetached(false)
+    latest.current.goLive()
+  }
+  const toggle = () => {
+    const video = ref.current
+    if (!video) return
+    if (!detachedRef.current) detach()
+    else if (video.paused) video.play().catch(() => {})
+    else video.pause()
+  }
+  const step = (delta) => {
+    const video = ref.current
+    if (!video) return
+    if (!detachedRef.current) detach()
+    const { edge, start } = latest.current
+    video.currentTime = stepWithin(video.currentTime, delta, start(), edge())
+    measure()
+  }
+  const onKeyDown = (event) => {
+    if (event.target instanceof Element && event.target.closest('button, input, select, textarea')) return
+    if (event.key === ' ' || event.key === 'k') toggle()
+    else if (event.key === 'ArrowLeft') step(-STEP_SECONDS)
+    else if (event.key === 'ArrowRight') step(STEP_SECONDS)
+    else return
+    event.preventDefault()
+  }
+
+  return {
+    detached,
+    detachedRef,
+    frameProps: {
+      onKeyDown, // from the focusable picture inside (ZoomPan) or the buttons under it
+      // A click on the live picture pauses it; detached, clicks and drags belong to zooming.
+      onClick: () => { if (!detachedRef.current) detach() },
+      className: detached ? undefined : 'cursor-pointer',
+    },
+    barProps: {
+      detached,
+      paused,
+      ...timing,
+      onDetach: detach,
+      onLive: live,
+      onToggle: toggle,
+      onStep: step,
+    },
+  }
+}
+
+/** Under the player: pause while live; detached, step / play / back to live. */
+function DetachBar({ detached, paused, lag, canBack, canForward, onDetach, onLive, onToggle, onStep, note }) {
+  if (!detached) {
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <p className="min-w-0 flex-1 text-sm text-slate-500">{note}</p>
+        <Button size="sm" icon="pause" onClick={onDetach} title="Dừng hình để xem kỹ hoặc phóng to; hệ thống vẫn nhận diện tiếp (phím cách)">Tạm dừng xem</Button>
+      </div>
+    )
+  }
+  const state = paused ? 'Đang tạm dừng' : 'Đang xem lại'
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      <Button size="sm" icon="chevron_left" disabled={!canBack} onClick={() => onStep(-STEP_SECONDS)} title="Lùi 5 giây (←)">5 giây</Button>
+      <Button size="sm" icon={paused ? 'play_arrow' : 'pause'} onClick={onToggle} title="Phát hoặc dừng (phím cách)">{paused ? 'Phát' : 'Dừng'}</Button>
+      <Button size="sm" iconRight="chevron_right" disabled={!canForward} onClick={() => onStep(STEP_SECONDS)} title="Tiến 5 giây (→)">5 giây</Button>
+      <p className="min-w-0 flex-1 text-sm text-slate-600">
+        <span className="font-medium text-slate-800">{lag != null && lag >= 0.5 ? `${state}, chậm ${formatDuration(lag)} so với trực tiếp.` : `${state}.`}</span>{' '}
+        Hệ thống vẫn nhận diện tiếp. Cuộn chuột hoặc chụm hai ngón trên hình để phóng to, kéo để di chuyển.
+      </p>
+      <Button size="sm" variant="primary" icon="live_tv" onClick={onLive}>Về trực tiếp</Button>
+    </div>
   )
 }
 
@@ -52,9 +185,29 @@ function SnapshotPlayer({ camera, running }) {
   )
 }
 
+/** Recording position the HLS player treats as "live": hls.js's sync point, else the end of what is seekable. */
+function hlsEdge(video, hls) {
+  const sync = hls?.liveSyncPosition
+  if (Number.isFinite(sync)) return sync
+  const ranges = video?.seekable
+  return ranges?.length ? ranges.end(ranges.length - 1) : video?.currentTime ?? 0
+}
+
 /** HLS of the camera's rolling recording; hls.js is loaded only here. */
 function HlsPlayer({ url, delay, onFailed }) {
   const ref = useRef(null)
+  const hlsRef = useRef(null)
+  const viewing = useDetach(ref, {
+    edge: () => hlsEdge(ref.current, hlsRef.current),
+    start: () => (ref.current?.seekable?.length ? ref.current.seekable.start(0) : 0),
+    behind: () => Math.max(0, hlsEdge(ref.current, hlsRef.current) - ref.current.currentTime),
+    goLive: () => {
+      const video = ref.current
+      if (!video) return
+      video.currentTime = hlsEdge(video, hlsRef.current)
+      video.play().catch(() => {})
+    },
+  })
   useEffect(() => {
     const video = ref.current
     let hls = null
@@ -70,6 +223,7 @@ function HlsPlayer({ url, delay, onFailed }) {
             if (Authorization) xhr.setRequestHeader('Authorization', Authorization)
           },
         })
+        hlsRef.current = hls
         // A camera that lost packets can record a frame the browser refuses to decode: reset the
         // decoder and go on (a few times a minute); give up only on repeated or other fatal errors.
         let recoveries = []
@@ -93,12 +247,16 @@ function HlsPlayer({ url, delay, onFailed }) {
     start().catch(onFailed)
     return () => {
       cancelled = true
+      hlsRef.current = null
       hls?.destroy()
     }
   }, [url, onFailed])
+  const note = `Video lấy từ bản ghi của camera nên chậm khoảng ${delay ?? '15–25'} giây so với thực tế.`
   return (
-    <Framed note={`Video lấy từ bản ghi của camera nên chậm khoảng ${delay ?? '15–25'} giây so với thực tế.`}>
-      <video autoPlay className={MEDIA} muted playsInline ref={ref} />
+    <Framed bar={<DetachBar {...viewing.barProps} note={note} />} frameProps={viewing.frameProps}>
+      <ZoomPan enabled={viewing.detached} focusable label={PLAYER_LABEL}>
+        <video autoPlay className={MEDIA} muted playsInline ref={ref} />
+      </ZoomPan>
     </Framed>
   )
 }
@@ -109,8 +267,12 @@ function reloadWithFreshToken(video, url) {
   lastReload = Date.now()
   refreshAssetToken().then(() => {
     const at = video.currentTime
+    const paused = video.paused
     video.src = tokenUrl(url)
-    video.addEventListener('loadedmetadata', () => { video.currentTime = at }, { once: true })
+    video.addEventListener('loadedmetadata', () => {
+      video.currentTime = at
+      if (paused) video.pause() // autoplay would otherwise resume a viewer who paused to look closely
+    }, { once: true })
   }).catch(() => {})
 }
 
@@ -118,6 +280,26 @@ function reloadWithFreshToken(video, url) {
 function DemoPlayer({ url, view, stats, upload }) {
   const ref = useRef(null)
   const latest = useRef(view)
+  const sync = useRef(() => {})
+  const target = () => demoTarget(latest.current)
+  const viewing = useDetach(ref, {
+    edge: () => target() ?? ref.current?.duration ?? 0,
+    start: () => 0,
+    behind: () => secondsBehind(ref.current.currentTime, target(), latest.current.duration, view.loop),
+    goLive: () => sync.current(true),
+  })
+  const { detachedRef } = viewing
+  useEffect(() => {
+    // Follows the live position every 2 s, except while the viewer is detached (or when forced back).
+    sync.current = (force = false) => {
+      const video = ref.current
+      if (!video || (detachedRef.current && !force)) return
+      const position = demoTarget(latest.current)
+      if (position === null || !Number.isFinite(video.duration)) return
+      if (force || loopDistance(video.currentTime, position, latest.current.duration) > 2) video.currentTime = position
+      if (video.paused) video.play().catch(() => {})
+    }
+  }, [detachedRef])
   useEffect(() => {
     // Live stats arrive every couple of seconds; the view's position is the fallback.
     const position = demoPositionFromStats(stats)
@@ -125,23 +307,21 @@ function DemoPlayer({ url, view, stats, upload }) {
   }, [stats, view])
   useEffect(() => {
     const video = ref.current
-    const sync = () => {
-      const target = demoTarget(latest.current)
-      if (target === null || !Number.isFinite(video.duration)) return
-      if (loopDistance(video.currentTime, target, latest.current.duration) > 2) video.currentTime = target
-      if (video.paused) video.play().catch(() => {})
-    }
-    video.addEventListener('loadedmetadata', sync)
-    const timer = setInterval(sync, 2000)
+    const onMetadata = () => sync.current()
+    video.addEventListener('loadedmetadata', onMetadata)
+    const timer = setInterval(() => sync.current(), 2000)
     return () => {
       clearInterval(timer)
-      video.removeEventListener('loadedmetadata', sync)
+      video.removeEventListener('loadedmetadata', onMetadata)
     }
   }, [url])
+  const note = `${upload ? `Video tải lên phát như camera live${view.loop === false ? ', một lần' : ', lặp lại'}` : 'Video demo'}; đồng bộ với vị trí đang nhận diện.`
   return (
-    <Framed note={`${upload ? `Video tải lên phát như camera live${view.loop === false ? ', một lần' : ', lặp lại'}` : 'Video demo'}; đồng bộ với vị trí đang nhận diện.`}>
-      {/* A long-playing video may outlive its asset token: reload it with a fresh one. */}
-      <video autoPlay className={MEDIA} loop={view.loop !== false} muted onError={(event) => reloadWithFreshToken(event.currentTarget, url)} playsInline ref={ref} src={tokenUrl(url)} />
+    <Framed bar={<DetachBar {...viewing.barProps} note={note} />} frameProps={viewing.frameProps}>
+      <ZoomPan enabled={viewing.detached} focusable label={PLAYER_LABEL}>
+        {/* A long-playing video may outlive its asset token: reload it with a fresh one. */}
+        <video autoPlay className={MEDIA} loop={view.loop !== false} muted onError={(event) => reloadWithFreshToken(event.currentTarget, url)} playsInline ref={ref} src={tokenUrl(url)} />
+      </ZoomPan>
     </Framed>
   )
 }

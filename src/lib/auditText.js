@@ -47,7 +47,7 @@ const FIELDS = {
   location: 'vị trí',
   exclude_zones: 'vùng loại trừ',
   always_on: 'chạy 24/7',
-  auto_settings: 'cấu hình tự bật',
+  auto_settings: 'model nhận diện / cấu hình tự bật',
   url: 'địa chỉ nguồn',
   keyframe_retention_hours: 'thời hạn giữ khung hình',
   track_retention_days: 'thời hạn giữ lượt theo dõi',

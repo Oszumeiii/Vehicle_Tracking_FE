@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { addWatch, cameraResults, deleteCamera, listWatchlist, recordingCoverage, recordingPath, removeWatch, setCameraLocation, videoSrc } from '../../api/live.js'
+import { addWatch, cameraResults, deleteCamera, listWatchlist, recordingCoverage, recordingPath, removeWatch, setCameraLocation, setCameraPipeline, videoSrc } from '../../api/live.js'
 import { LocationEditor } from '../../components/LocationEditor.jsx'
 import ZoneEditor from '../../components/ZoneEditor.jsx'
 import { locationBody } from '../../lib/journey.js'
+import { cameraPipeline, defaultLivePipeline, findPipeline, isLivePipeline } from '../../lib/pipelines.js'
 import { formatClock } from '../../lib/format'
-import { Button, ConfirmDialog, Drawer, EmptyState, ErrorState, Field, Input, Notice, PlateBadge, PlateInput, SkeletonList, useToast } from '../../ui'
+import { Button, ConfirmDialog, Drawer, EmptyState, ErrorState, Field, Input, Notice, PlateBadge, PlateInput, Select, SkeletonList, useToast } from '../../ui'
 import { LiveFeed } from './LiveFeed'
 
 export const fromResult = (row) => ({
@@ -88,8 +89,52 @@ export function History({ camera, plate, isHighlighted, onRecording }) {
   )
 }
 
-/** Exclude zones, location on the map and deleting the camera. */
-export function CameraSettings({ camera, cameras, active, onSaved, onDeleted }) {
+/**
+ * The pipeline (detector + OCR model) the camera runs: its auto_settings.pipeline_id, used by
+ * "Bật phiên" and by the worker's 24/7 restarts. A running session keeps the model it began with.
+ */
+function PipelineChoice({ camera, pipelines, session, active, onSaved }) {
+  const toast = useToast()
+  const live = pipelines.filter(isLivePipeline)
+  const fallback = defaultLivePipeline(pipelines)
+  const storedId = camera.auto_settings?.pipeline_id
+  const own = findPipeline(pipelines, storedId)
+  const next = cameraPipeline(camera, pipelines)
+  // Untouched, the picker shows what the next session runs (the list may arrive after mount).
+  const [choice, setChoice] = useState(null)
+  const value = choice ?? next?.id ?? ''
+  const [saving, setSaving] = useState(false)
+  const running = active ? findPipeline(pipelines, session?.pipeline_id) : null
+  const save = async () => {
+    setSaving(true)
+    try {
+      onSaved(await setCameraPipeline(camera, value))
+      toast.success('Đã lưu model nhận diện. Áp dụng từ lần bật phiên tiếp theo.')
+    } catch (error) { toast.error(error) } finally { setSaving(false) }
+  }
+  if (!pipelines.length) return <p className="text-sm text-slate-500">Đang tải danh sách model…</p>
+  if (!live.length) return <Notice tone="warning">Máy chủ chưa có pipeline nhận diện video nào cho camera live.</Notice>
+  return (
+    <>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Select aria-label="Model nhận diện" className="min-w-0 sm:flex-1" value={value} disabled={saving} onChange={(event) => setChoice(event.target.value)}>
+          {live.map((pipeline) => (
+            <option key={pipeline.id} value={pipeline.id} disabled={!pipeline.ready}>
+              {pipeline.name}{pipeline === fallback ? ' (mặc định)' : ''}{pipeline.ready ? '' : ' (chưa sẵn sàng)'}
+            </option>
+          ))}
+        </Select>
+        <Button variant="primary" icon="save" loading={saving} disabled={!value || value === (own?.id ?? next?.id)} onClick={save}>Lưu model</Button>
+      </div>
+      {storedId && !own && fallback && <Notice tone="warning" className="mt-3">Model đã lưu cho camera ({storedId}) không còn trên máy chủ; bật phiên sẽ dùng {fallback.name}.</Notice>}
+      {own && !own.ready && fallback && <Notice tone="warning" className="mt-3">{own.name} đang chưa sẵn sàng{own.unavailable_reason ? ` (${own.unavailable_reason})` : ''}; bật phiên sẽ dùng {fallback.name}.</Notice>}
+      {running && running.id !== next?.id && <Notice className="mt-3">Phiên đang chạy vẫn dùng {running.name}. Dừng rồi bật lại phiên để đổi sang model mới.</Notice>}
+    </>
+  )
+}
+
+/** Recognition model, exclude zones, location on the map and deleting the camera. */
+export function CameraSettings({ camera, cameras, active, session, pipelines = [], onSaved, onDeleted }) {
   const toast = useToast()
   const [value, setValue] = useState(camera.location ? { ...camera.location, name: camera.location.name || '' } : null)
   const [saving, setSaving] = useState(false)
@@ -110,6 +155,11 @@ export function CameraSettings({ camera, cameras, active, onSaved, onDeleted }) 
   }
   return (
     <div className="flex flex-col gap-8">
+      <section>
+        <h3 className="mb-1 text-base font-semibold text-slate-900">Model nhận diện</h3>
+        <p className="mb-3 text-sm text-slate-500">Pipeline (detector + model OCR) camera dùng mỗi khi bật phiên, kể cả khi tự bật lại lúc chạy 24/7. Áp dụng từ phiên kế tiếp.</p>
+        <PipelineChoice camera={camera} pipelines={pipelines} session={session} active={active} onSaved={onSaved} />
+      </section>
       <section>
         <h3 className="mb-1 text-base font-semibold text-slate-900">Vùng nhận diện và vùng loại trừ</h3>
         <ZoneEditor camera={camera} key={camera.id} onSaved={onSaved} />

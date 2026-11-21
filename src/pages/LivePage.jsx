@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ACTIVE, cameraResults, listCameras, sessionLabels, setAlwaysOn, startSession, stopSession, updateCamera } from '../api/live.js'
+import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAlwaysOn, startSession, stopSession, updateCamera } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
 import { traceEntry } from '../lib/pipelineText.js'
+import { cameraPipeline, findPipeline, modelLabel } from '../lib/pipelines.js'
 import { formatClock, formatNumber } from '../lib/format'
 import { SESSION_ERRORS } from '../lib/labels'
 import { translateDetail } from '../lib/errorMessages'
@@ -158,6 +159,7 @@ export function LivePage() {
   const [adding, setAdding] = useState(false)
   const [watching, setWatching] = useState(false)
   const [watchCount, setWatchCount] = useState(null)
+  const [pipelines, setPipelines] = useState([])
   const plateRef = useRef(null)
   const soundRef = useRef(sound)
   useEffect(() => { soundRef.current = sound }, [sound])
@@ -196,6 +198,8 @@ export function LivePage() {
       .finally(() => setLoading(false))
   }, [selectCamera, wanted])
   useEffect(() => { load() }, [load])
+  // Pipelines name the OCR model each camera runs; without them the badge is just left out.
+  useEffect(() => { listPipelines().then(setPipelines).catch(() => {}) }, [])
 
   const hasRecording = !isReplay(camera)
   const openRecording = (at) => { setRecordingAt(at); setTab('recording') }
@@ -239,7 +243,11 @@ export function LivePage() {
   }
   const active = Boolean(session && ACTIVE.includes(session.status))
   const state = sessionState(session)
-  const start = () => act(async () => setSession(await startSession(camera.id)))
+  const start = () => act(async () => setSession(await startSession(camera)))
+  // The OCR model of the running session, else the one "Bật phiên" would start with.
+  const running = active ? findPipeline(pipelines, session.pipeline_id) : null
+  const next = !active && camera ? cameraPipeline(camera, pipelines) : null
+  const model = running || next
 
   const tabs = camera ? [
     { value: 'feed', label: 'Biển số mới', count: tracks.length || undefined },
@@ -277,6 +285,7 @@ export function LivePage() {
                   <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
                     <Badge tone={state.tone} dot>{state.label}</Badge>
                     <span>{SOURCE[camera.source_type] || 'Luồng'}</span>
+                    {model && <span title={`${running ? 'Phiên đang chạy dùng' : 'Bật phiên sẽ dùng'} ${model.name}`}>· OCR {modelLabel(model)}</span>}
                     {camera.always_on && <span>· chạy 24/7</span>}
                     {session?.stats?.sampling_scale < 1 && <span title="Nhiều camera dùng chung GPU nên mỗi camera được xử lý ít khung hình hơn">· chia GPU ×{session.stats.sampling_scale}</span>}
                     {stream && stream !== 'open' && <span>· {stream === 'connecting' ? 'đang kết nối luồng sự kiện…' : 'mất luồng sự kiện, đang thử lại'}</span>}
@@ -321,7 +330,7 @@ export function LivePage() {
                 {currentTab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={hasRecording ? openRecording : undefined} plate={target} />}
                 {currentTab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
                 {currentTab === 'pipeline' && <PipelineView active={active} session={session} traces={traces} />}
-                {currentTab === 'settings' && <CameraSettings camera={camera} cameras={cameras} active={active} key={camera.id} onSaved={replaceCamera} onDeleted={() => { selectCamera(null); load() }} />}
+                {currentTab === 'settings' && <CameraSettings camera={camera} cameras={cameras} active={active} session={session} pipelines={pipelines} key={camera.id} onSaved={replaceCamera} onDeleted={() => { selectCamera(null); load() }} />}
               </div>
             </div>
           )}

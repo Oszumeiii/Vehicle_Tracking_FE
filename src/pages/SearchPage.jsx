@@ -7,16 +7,17 @@ import { PlayerBar } from '../features/video-search/PlayerBar'
 import { MatchList } from '../features/video-search/MatchList'
 import { MediaList } from '../features/media/MediaList'
 import { JobList } from '../features/jobs/JobList'
+import { JobReference } from '../features/jobs/JobReference'
 import { ReviewPanel } from '../features/results/ReviewPanel'
 import { MaterialIcon } from '../components/common/MaterialIcon'
 import { truncateMiddle } from '../lib/format'
 import { Button, Drawer, FileButton, Menu, Modal, PlateBadge, PlateInput, SegmentedControl, Select, usePageTitle, useShortcut, useToast } from '../ui'
 
 /** Tra cứu video: pick or upload a video, find plates in it, play each appearance and review it. */
-export function SearchPage({ initialSession, onSessionConsumed }) {
+export function SearchPage({ initialSession, onSessionConsumed, onJobSelected }) {
   usePageTitle('Tra cứu video')
   const toast = useToast()
-  const { videoRef, ...s } = useVideoSearch({ toast, initialSession, onSessionConsumed })
+  const { videoRef, ...s } = useVideoSearch({ toast, initialSession, onSessionConsumed, onJobSelected })
   const [drawer, setDrawer] = useState(null) // 'library' | 'jobs'
   const [reviewing, setReviewing] = useState(null)
   const [view, setView] = useState('video')
@@ -44,7 +45,7 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
       <form
         role="search"
         aria-label="Tra cứu video"
-        onSubmit={(event) => { event.preventDefault(); if (!s.scanning) s.search() }}
+        onSubmit={(event) => { event.preventDefault(); if (!s.scanning && !busy) s.search() }}
         className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 md:px-6"
       >
         <h1 className="sr-only">Tra cứu video</h1>
@@ -70,7 +71,7 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
         <div className="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:min-w-[22rem] sm:flex-1 sm:basis-auto">
           <label htmlFor="search-plate" className="sr-only">Biển số cần tìm</label>
           <PlateInput id="search-plate" ref={plateRef} value={s.targetPlate} onChange={s.setTargetPlate} placeholder="Biển số cần tìm  ( / )" className="min-w-0" />
-          <Button type="submit" variant="primary" icon="search" loading={s.scanning}>Tìm</Button>
+          <Button type="submit" variant="primary" icon="search" loading={s.scanning} disabled={busy}>Tìm</Button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -87,9 +88,11 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
         </div>
       </form>
 
+      {s.phase !== 'uploading' && s.job?.id === s.jobId && <JobReference id={s.jobId} />}
+
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <section aria-label="Video" className="flex min-h-[360px] min-w-0 flex-1 flex-col lg:min-h-0">
-          {busy ? (
+          {busy || s.phase === 'failed' ? (
             <ProcessingPanel job={s.job} uploading={s.phase === 'uploading'} fileName={s.source.name} />
           ) : !hasVideo ? (
             <EmptyStage onFile={s.upload} onOpenLibrary={() => setDrawer('library')} />
@@ -149,7 +152,7 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
       <Drawer open={drawer === 'library'} onClose={() => setDrawer(null)} title="Chọn video đã tải lên" description='Chọn "Phân tích" để nhận diện biển số trong video đó.' width="lg">
         <MediaList onSelect={(item) => { setDrawer(null); s.analyzeMedia(item) }} onNavigate={() => setDrawer(null)} />
       </Drawer>
-      <Drawer open={drawer === 'jobs'} onClose={() => setDrawer(null)} title="Lịch sử tác vụ" description="Mở lại kết quả của những lần phân tích trước." width="lg">
+      <Drawer open={drawer === 'jobs'} onClose={() => setDrawer(null)} title="Lịch sử tác vụ" description="Theo dõi tác vụ đang chạy hoặc mở lại kết quả của từng lần phân tích." width="lg">
         <JobList currentJobId={s.jobId} onOpen={(job) => { setDrawer(null); s.openJob(job) }} />
       </Drawer>
       <Modal

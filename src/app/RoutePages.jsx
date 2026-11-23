@@ -28,8 +28,10 @@ export function LoginRoute() {
 export function SearchRoute() {
   const location = useLocation()
   const navigate = useNavigate()
+  const jobId = new URLSearchParams(location.search).get('job')
   const consumed = useCallback(() => navigate(location.pathname, { replace: true, state: null }), [navigate, location.pathname])
-  return <SearchPage initialSession={location.state?.videoSession || null} onSessionConsumed={consumed} />
+  const selected = useCallback((id) => navigate(`/search?job=${encodeURIComponent(id)}`, { replace: true, state: null }), [navigate])
+  return <SearchPage initialSession={location.state?.videoSession || (jobId ? { jobId } : null)} onSessionConsumed={consumed} onJobSelected={selected} />
 }
 
 /** Old paths keep working; query strings on them are carried over. */

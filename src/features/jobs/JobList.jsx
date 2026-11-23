@@ -62,7 +62,7 @@ export function JobList({ onOpen, currentJobId }) {
                   </p>
                   {job.status === 'failed' && job.error_message && <p className="mt-1 text-sm text-red-700">{job.error_message}</p>}
                 </div>
-                {job.status === 'succeeded' && onOpen && <Button size="sm" onClick={() => onOpen(job)} disabled={job.id === currentJobId}>Xem kết quả</Button>}
+                {onOpen && <Button size="sm" onClick={() => onOpen(job)} disabled={job.id === currentJobId}>{job.status === 'succeeded' ? 'Xem kết quả' : job.status === 'failed' ? 'Xem lỗi' : 'Theo dõi'}</Button>}
                 <Menu
                   label="Thao tác với tác vụ"
                   items={[

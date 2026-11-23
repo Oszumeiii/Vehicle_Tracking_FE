@@ -21,12 +21,13 @@ export default defineConfig({
     locale: 'vi-VN',
   },
   projects: [
+    { name: 'job-follow', testMatch: /job-follow\.spec\.js/, use: { ...devices['Desktop Chrome'] } },
     { name: 'setup', testMatch: /auth\.setup\.js/ },
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: 'e2e/.auth/state.json' },
       dependencies: ['setup'],
-      testIgnore: /auth\.setup\.js/,
+      testIgnore: /auth\.setup\.js|job-follow\.spec\.js/,
     },
   ],
   // A dev server of this checkout, proxied to the backend (VITE_BACKEND_URL, default :3000).

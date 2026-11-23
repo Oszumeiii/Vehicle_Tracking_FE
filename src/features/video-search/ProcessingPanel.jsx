@@ -18,10 +18,10 @@ export function ProcessingPanel({ job, uploading, fileName }) {
   const elapsed = Number.isFinite(started) ? Math.max(0, (now - started) / 1000) : null
 
   return (
-    <div className="flex min-h-[320px] flex-1 items-center justify-center bg-slate-50 p-6">
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6">
+    <div className="flex min-h-[320px] flex-1 items-start justify-center bg-slate-50 p-6">
+      <div className="my-auto w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6">
         <div role="status" aria-live="polite" className="flex items-start gap-3">
-          <Spinner className="mt-0.5 text-blue-600" />
+          {job?.status === 'failed' ? <MaterialIcon name="error" className="mt-0.5 text-red-600" /> : <Spinner className="mt-0.5 text-blue-600" />}
           <div className="min-w-0">
             <p className="text-lg font-semibold text-slate-900">{info.label}{detail?.percent != null && ` · ${detail.percent}%`}</p>
             <p className="mt-0.5 text-sm text-slate-500">{info.detail}</p>
@@ -60,6 +60,7 @@ export function ProcessingPanel({ job, uploading, fileName }) {
         {detail?.lines?.length > 0 && (
           <div className="mt-3 flex flex-col gap-1 text-sm text-slate-600">{detail.lines.map((line) => <p key={line}>{line}</p>)}</div>
         )}
+        {job?.error_code && <p className="mt-3 text-sm text-red-700">Mã lỗi: {job.error_code}</p>}
 
         <div className="mt-5 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3 text-sm text-slate-500">
           <span>{elapsed !== null ? `${job?.started_at ? 'Đã xử lý' : 'Đã chờ'} ${formatDuration(elapsed)}` : 'Đang khởi tạo'}</span>

@@ -39,6 +39,18 @@ export function issueText(issue, now = Date.now()) {
       return { title: 'Có video chờ xử lý quá lâu', detail: since ? `Video chờ lâu nhất được gửi ${since}.` : '' }
     case 'DISK_LOW':
       return { title: 'Ổ đĩa máy chủ gần đầy', detail: 'Camera live đã tạm dừng và hệ thống từ chối video tải lên.' }
+    case 'RESTART_NEEDED':
+      return issue.subject === 'worker'
+        ? {
+            title: 'Worker nhận diện đang chạy code cũ',
+            detail: `${since ? `Worker khởi động ${since}, ` : ''}sau đó code nhận diện trên máy đã đổi. Chạy start-all.cmd -Restart để áp dụng.`,
+          }
+        : { title: 'API đang chạy code cũ', detail: 'Bản build mới trên máy chưa được dùng. Chạy start-all.cmd -Restart để áp dụng.' }
+    case 'BUILD_NEEDED':
+      return {
+        title: 'Code backend đã đổi nhưng chưa build',
+        detail: `Mã nguồn được sửa ${since || 'gần đây'} nhưng chưa được build. Chạy start-all.cmd -Restart để build và khởi động lại.`,
+      }
     default:
       return { title: issue.code, detail: issue.detail || '' }
   }

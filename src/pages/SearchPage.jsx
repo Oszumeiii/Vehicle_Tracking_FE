@@ -44,7 +44,7 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
       <form
         role="search"
         aria-label="Tra cứu video"
-        onSubmit={(event) => { event.preventDefault(); if (!s.scanning) s.search() }}
+        onSubmit={(event) => { event.preventDefault(); if (!s.scanning && !s.loading) s.search() }}
         className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 md:px-6"
       >
         <h1 className="sr-only">Tra cứu video</h1>
@@ -70,7 +70,7 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
         <div className="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:min-w-[22rem] sm:flex-1 sm:basis-auto">
           <label htmlFor="search-plate" className="sr-only">Biển số cần tìm</label>
           <PlateInput id="search-plate" ref={plateRef} value={s.targetPlate} onChange={s.setTargetPlate} placeholder="Biển số cần tìm  ( / )" className="min-w-0" />
-          <Button type="submit" variant="primary" icon="search" loading={s.scanning}>Tìm</Button>
+          <Button type="submit" variant="primary" icon="search" loading={s.scanning || s.loading}>Tìm</Button>
         </div>
 
         <div className="flex items-center gap-2">

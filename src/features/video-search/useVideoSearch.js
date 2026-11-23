@@ -4,8 +4,9 @@ import { mediaService } from '../media/services/mediaService'
 import { jobService } from '../jobs/services/jobService'
 import { http, tokenUrl } from '../../lib/http'
 import { describe, MACHINE_STATUS } from '../../lib/labels'
-import { cleanPlateInput, plateSimilarity } from '../../lib/plate'
+import { cleanPlateInput } from '../../lib/plate'
 import { readDisplaySettings } from '../../lib/displaySettings'
+import { firstChoice, foundMessage, fuzzyChoice, isSearchable, loadAllPages, matchFor, nextToAutoplay, rankSegments } from '../../lib/videoSearch'
 
 const METHODS = { joint_multiframe: 'Đọc ghép nhiều khung hình', single_image: 'Đọc một ảnh' }
 
@@ -21,17 +22,17 @@ function parseBox(raw) {
 export function toSegment(item, query) {
   const plate = item.effective_text || item.machine_text || ''
   const startSeconds = Number(item.start_seconds || 0)
-  const similarity = query && plate ? plateSimilarity(query, plate) : 0
+  const searchable = isSearchable(item.review_status)
   return {
     id: item.id,
     rawId: item.id,
     revision: item.revision || 0,
     trackId: item.source_track_id ?? null,
     plate,
+    searchable,
     startSeconds,
     endSeconds: Number(item.end_seconds || startSeconds + 2.5),
-    similarity,
-    match: !query || !plate ? null : similarity === 100 ? 'exact' : similarity >= 80 ? 'near' : null,
+    ...matchFor(query, plate, searchable),
     machineStatus: item.machine_status,
     machineStatusLabel: describe(MACHINE_STATUS, item.machine_status).label,
     confidenceStatus: item.confidence_status,
@@ -48,15 +49,13 @@ export function toSegment(item, query) {
   }
 }
 
-/** Fills crop/frame/box from the detail endpoint for results listed without them. */
-async function withDetail(segment) {
-  if (segment.bbox && segment.cropImage) return segment
-  const detail = await http(`/recognition-results/${segment.rawId}`).catch(() => null)
-  if (!detail) return segment
+/** Crop/frame/box from the detail endpoint, for a result listed without them. */
+function withDetail(segment, detail) {
   const first = detail.detections?.[0]
   const joint = detail.predictions?.find((prediction) => prediction.variant === 'joint')
   return {
     ...segment,
+    detailLoaded: true,
     cropImage: segment.cropImage || (first?.crop_url ? tokenUrl(first.crop_url) : null),
     frameImage: segment.frameImage || (first?.frame_url ? tokenUrl(first.frame_url) : null),
     bbox: segment.bbox || parseBox(first?.bbox),
@@ -64,8 +63,6 @@ async function withDetail(segment) {
     formatValid: joint?.decoding?.format_valid,
   }
 }
-
-const rank = (segments) => [...segments].sort((a, b) => b.similarity - a.similarity || a.startSeconds - b.startSeconds)
 
 /**
  * State and actions of the video search screen: pick or upload a video, run recognition,
@@ -77,6 +74,14 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   const pendingSeek = useRef(null)
   const pollTimer = useRef(null)
   const localUrl = useRef(null)
+  // Bumped whenever another video or job takes over the screen; late answers for the old one are dropped.
+  const generation = useRef(0)
+  // The plate the list is ranked against ('' when not searching).
+  const rankedQuery = useRef('')
+  // True while the user goes through the list; false when a search or a link opened one plate.
+  const browsing = useRef(true)
+  // The appearance whose end has been handled, so pressing play there does not pause it again.
+  const ended = useRef(null)
 
   const [segments, setSegments] = useState([])
   const [activeId, setActiveId] = useState(null)
@@ -85,6 +90,8 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   const [jobId, setJobId] = useState(null)
   const [job, setJob] = useState(null)
   const [phase, setPhase] = useState('idle') // idle | uploading | processing | ready | empty
+  // The generation whose job results are loading (null when none): a stale load clears only its own.
+  const [loadingGen, setLoadingGen] = useState(null)
   const [scanning, setScanning] = useState(false)
   const [pipelines, setPipelines] = useState([])
   const [pipelineId, setPipelineId] = useState('')
@@ -93,6 +100,12 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
 
   const shown = useMemo(() => (topK === 'all' ? segments : segments.slice(0, Number(topK) || 5)), [segments, topK])
   const active = segments.find((segment) => segment.id === activeId) || null
+
+  const takeOver = useCallback(() => {
+    clearTimeout(pollTimer.current)
+    generation.current += 1
+    return generation.current
+  }, [])
 
   const setVideo = useCallback((name, url, mediaId = null) => {
     if (localUrl.current && localUrl.current !== url) { URL.revokeObjectURL(localUrl.current); localUrl.current = null }
@@ -109,50 +122,77 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     setPlayer((value) => ({ ...value, time: target }))
   }, [])
 
-  const select = useCallback((segment, play = true) => {
+  const select = useCallback((segment, play = true, { browse = true } = {}) => {
     if (!segment) return
+    browsing.current = browse
+    ended.current = null
     setActiveId(segment.id)
     seek(segment.startSeconds, play)
   }, [seek])
 
-  /** Loads a finished job's results; focus picks the appearance (or time) to open at. */
-  const loadJob = useCallback(async (id, { name, focusId, focusSeconds, plate } = {}) => {
+  /** The list shows the first N: make sure the chosen appearance is among them. */
+  const reveal = useCallback((index) => {
+    setTopK((count) => (count !== 'all' && index >= (Number(count) || 5) ? 'all' : count))
+  }, [])
+
+  /**
+   * Loads every result of a finished job (all pages). focusId opens that appearance on its own
+   * (from a search or another page); without it the job is opened for browsing. Returns true when loaded.
+   */
+  const loadJob = useCallback(async (id, { gen = generation.current, name, focusId, focusSeconds, plate } = {}) => {
     const query = cleanPlateInput(plate ?? targetPlate)
+    const current = () => gen === generation.current
+    setLoadingGen(gen)
     try {
       const meta = await jobService.getJobById(id).catch(() => null)
+      if (!current()) return false
       if (meta?.media_id) setVideo(meta.media_original_name || name || 'Video', tokenUrl(`/media/${meta.media_id}/content`), meta.media_id)
       if (meta) setJob(meta)
-      const data = await jobService.getJobResults(id, { limit: 100 })
-      const found = await Promise.all((data.items || []).map((item) => withDetail(toSegment(item, query))))
-      const ranked = query ? rank(found) : found
+      const { items, total, complete } = await loadAllPages((page) => jobService.getJobResults(id, page))
+      if (!current()) return false
+      if (!complete) toast.error(`Chỉ tải được ${items.length}/${total} lượt xe của tác vụ này, nên tìm kiếm có thể bỏ sót. Hãy mở lại video.`)
+      const found = items.map((item) => toSegment(item, query))
+      const ranked = query ? rankSegments(found) : found
+      rankedQuery.current = query
       setSegments(ranked)
       setPhase(ranked.length ? 'ready' : 'empty')
-      const focus = ranked.find((segment) => segment.rawId === focusId) || ranked[0]
+      const index = focusId ? ranked.findIndex((segment) => segment.rawId === focusId) : -1
+      const focus = ranked[Math.max(index, 0)]
+      browsing.current = !focusId
+      ended.current = null
       if (focus) {
+        reveal(Math.max(index, 0))
         setActiveId(focus.id)
-        seek(focusSeconds ?? focus.startSeconds, true)
+        seek(index >= 0 && focusSeconds != null ? focusSeconds : focus.startSeconds, true)
       } else setActiveId(null)
+      return true
     } catch (error) {
+      if (!current()) return false
       setPhase('idle')
       toast.error(error.message || 'Không tải được kết quả của tác vụ.')
+      return false
+    } finally {
+      setLoadingGen((value) => (value === gen ? null : value))
     }
-  }, [seek, setVideo, targetPlate, toast])
+  }, [reveal, seek, setVideo, targetPlate, toast])
 
-  const follow = useCallback((id, name) => {
+  const follow = useCallback((id, name, gen) => {
     clearTimeout(pollTimer.current)
     setPhase('processing')
     // One request at a time, every 2 s.
     const poll = async () => {
       try {
         const data = await jobService.getJobById(id)
+        if (gen !== generation.current) return
         setJob({ ...data, _receivedAt: Date.now(), _pollError: false })
-        if (data.status === 'succeeded') { await loadJob(id, { name }); return }
+        if (data.status === 'succeeded') { await loadJob(id, { gen, name }); return }
         if (data.status === 'failed') {
           setPhase('idle')
           toast.error(`Phân tích thất bại: ${data.error_message || 'lỗi không xác định'}.`)
           return
         }
       } catch {
+        if (gen !== generation.current) return
         setJob((previous) => ({ ...previous, _pollError: true }))
       }
       pollTimer.current = setTimeout(poll, 2000)
@@ -160,11 +200,12 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     pollTimer.current = setTimeout(poll, 1000)
   }, [loadJob, toast])
 
-  const startJob = useCallback(async (mediaId, name) => {
+  const startJob = useCallback(async (mediaId, name, gen) => {
     const created = await jobService.createJob({ media_id: mediaId, pipeline_id: pipelineId, input_mode: 'scene' })
+    if (gen !== generation.current) return
     setJobId(created.job_id)
     setJob({ status: 'queued', created_at: new Date().toISOString() })
-    follow(created.job_id, name)
+    follow(created.job_id, name, gen)
   }, [follow, pipelineId])
 
   const reset = useCallback(() => { setSegments([]); setActiveId(null); setPlayer((value) => ({ ...value, time: 0, duration: 0 })) }, [])
@@ -175,7 +216,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
       toast.error('Chỉ nhận tệp video MP4, MKV, AVI hoặc MOV.')
       return
     }
-    clearTimeout(pollTimer.current)
+    const gen = takeOver()
     const url = URL.createObjectURL(file)
     setVideo(file.name, url)
     localUrl.current = url
@@ -184,71 +225,114 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     setJob({ status: 'queued' })
     try {
       const media = await mediaService.uploadMedia(file)
+      if (gen !== generation.current) return
       // The same file was uploaded before: the server keeps one copy.
       if (media.duplicate) toast.info('Video này đã được tải lên trước đó; dùng lại bản đã có.')
       setSource((value) => ({ ...value, mediaId: media.id || media.media_id }))
-      await startJob(media.id || media.media_id, file.name)
+      await startJob(media.id || media.media_id, file.name, gen)
     } catch (error) {
+      if (gen !== generation.current) return
       setPhase('idle')
       toast.error(error.message || 'Không tải được video lên hoặc không tạo được tác vụ.')
     }
-  }, [reset, setVideo, startJob, toast])
+  }, [reset, setVideo, startJob, takeOver, toast])
 
   const analyzeMedia = useCallback(async (item) => {
-    clearTimeout(pollTimer.current)
+    const gen = takeOver()
     setVideo(item.original_name, tokenUrl(`/media/${item.id}/content`), item.id)
     reset()
     setPhase('processing')
     setJob({ status: 'queued' })
-    try { await startJob(item.id, item.original_name) } catch (error) {
+    try { await startJob(item.id, item.original_name, gen) } catch (error) {
+      if (gen !== generation.current) return
       setPhase('idle')
       toast.error(error.message || 'Không tạo được tác vụ cho video này.')
     }
-  }, [reset, setVideo, startJob, toast])
+  }, [reset, setVideo, startJob, takeOver, toast])
 
   const openJob = useCallback(async (item, focus = {}) => {
-    clearTimeout(pollTimer.current)
+    const gen = takeOver()
     setJobId(item.id)
     const name = item.media_original_name || 'Video'
     if (item.media_id) setVideo(name, tokenUrl(`/media/${item.media_id}/content`), item.media_id)
-    if (item.status === 'running' || item.status === 'queued') { reset(); setJob(item); follow(item.id, name); return }
-    await loadJob(item.id, { name, ...focus })
-  }, [follow, loadJob, reset, setVideo])
+    if (item.status === 'running' || item.status === 'queued') { reset(); setJob(item); follow(item.id, name, gen); return }
+    await loadJob(item.id, { gen, name, ...focus })
+  }, [follow, loadJob, reset, setVideo, takeOver])
 
-  /** Plate search: across every analysed upload first, then re-ranks what is loaded. */
+  /**
+   * Plate search. An exact match in the open video wins, then an exact match in another analysed
+   * video, a near match here, a plate containing the query elsewhere, and last an approximate match
+   * (look-alike characters folded). The plate found plays on its own and a toast says how it matched.
+   */
   const search = useCallback(async () => {
     const plate = cleanPlateInput(targetPlate)
     if (!plate) { toast.info('Nhập biển số cần tìm.'); return }
     setScanning(true)
     try {
-      const found = await http(`/recognition-results?plate=${plate}&match=contains&origin=upload&limit=50`).catch(() => null)
-      const first = found?.items?.[0]
-      if (first?.job_id && first.job_id !== jobId) {
-        setJobId(first.job_id)
-        await loadJob(first.job_id, { name: first.media_original_name, focusId: first.id, focusSeconds: Number(first.start_seconds || 0), plate })
-        toast.success(`Tìm thấy ${plate} trong "${first.media_original_name || 'video'}". Đã chuyển tới lúc xe xuất hiện.`)
+      const ranked = rankSegments(segments.map((segment) => ({ ...segment, ...matchFor(plate, segment.plate, segment.searchable) })))
+      rankedQuery.current = plate
+      if (ranked.length) setSegments(ranked)
+      // null when the search itself failed: then it is not reported as "not found".
+      const uploads = (match) => http(`/recognition-results?plate=${encodeURIComponent(plate)}&match=${match}&origin=upload&limit=50`)
+        .then((data) => data?.items || []).catch(() => null)
+      const contains = ranked[0]?.match === 'exact' ? [] : await uploads('contains')
+      let choice = firstChoice({ query: plate, ranked, jobId, uploads: contains })
+      let nearby = []
+      if (!choice) {
+        nearby = await uploads('fuzzy')
+        choice = fuzzyChoice({ ranked, jobId, nearby })
+      }
+      if (!choice) {
+        if (contains === null || nearby === null) toast.error('Không tìm được trong các video khác. Vui lòng thử lại.')
+        else toast.info(`Không thấy biển ${plate} trong các video đã phân tích, kể cả gần đúng.`)
         return
       }
-      if (segments.length) {
-        const ranked = rank(segments.map((segment) => {
-          const similarity = segment.plate ? plateSimilarity(plate, segment.plate) : 0
-          return { ...segment, similarity, match: similarity === 100 ? 'exact' : similarity >= 80 ? 'near' : null }
-        }))
-        setSegments(ranked)
-        if (ranked[0]?.similarity >= 50) { select(ranked[0]); return }
+      const notify = choice.kind === 'exact' ? toast.success : toast.info
+      if (choice.segment) {
+        // An approximate match found by the server (look-alikes folded) is marked as one here too.
+        const segment = choice.segment.match ? choice.segment : { ...choice.segment, match: 'near' }
+        if (segment !== choice.segment) setSegments(ranked.map((item) => (item.id === segment.id ? segment : item)))
+        reveal(ranked.findIndex((item) => item.id === segment.id))
+        select(segment, true, { browse: false })
+        const count = choice.kind === 'exact' ? ranked.filter((item) => item.match === 'exact').length : 1
+        notify(foundMessage({ query: plate, kind: choice.kind, plate: segment.plate, seconds: segment.startSeconds, count }))
+        return
       }
-      toast.info(`Không thấy biển ${plate} trong các video đã phân tích.`)
+      const { item } = choice
+      const seconds = Number(item.start_seconds || 0)
+      const gen = takeOver()
+      setJobId(item.job_id)
+      if (await loadJob(item.job_id, { gen, name: item.media_original_name, focusId: item.id, focusSeconds: seconds, plate })) {
+        notify(foundMessage({ query: plate, kind: choice.kind, plate: item.effective_text, seconds, mediaName: item.media_original_name || 'video' }))
+      }
     } finally {
       setScanning(false)
     }
-  }, [jobId, loadJob, segments, select, targetPlate, toast])
+  }, [jobId, loadJob, reveal, segments, select, takeOver, targetPlate, toast])
 
   const applyReview = useCallback((segmentId, { action, text, revision }) => {
     const status = { confirm: 'confirmed', correct: 'corrected', unreadable: 'unreadable', reject: 'rejected' }[action]
-    setSegments((list) => list.map((segment) => segment.id !== segmentId ? segment : {
-      ...segment, revision, reviewStatus: status, plate: action === 'correct' ? text : segment.plate,
+    setSegments((list) => list.map((segment) => {
+      if (segment.id !== segmentId) return segment
+      const plate = action === 'correct' ? text : segment.plate
+      const searchable = isSearchable(status)
+      return { ...segment, revision, reviewStatus: status, plate, searchable, ...matchFor(rankedQuery.current, plate, searchable) }
     }))
   }, [])
+
+  // A result listed without a crop or box: fetch them for the one on screen only.
+  const detailId = active && !active.detailLoaded && !(active.bbox && active.cropImage) ? active.rawId : null
+  useEffect(() => {
+    if (!detailId) return
+    let cancelled = false
+    http(`/recognition-results/${detailId}`)
+      .then((detail) => detail || {})
+      .catch(() => ({})) // A missing image must not block searching or playing the video.
+      .then((detail) => {
+        if (!cancelled) setSegments((list) => list.map((segment) => (segment.rawId === detailId ? withDetail(segment, detail) : segment)))
+      })
+    return () => { cancelled = true }
+  }, [detailId])
 
   // Pipelines: prefer a ready recognition pipeline.
   useEffect(() => {
@@ -269,21 +353,24 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     if (sessionKey.current === key) return
     sessionKey.current = key
     if (initialSession?.jobId) {
+      const gen = takeOver()
       if (initialSession.plate) setTargetPlate(initialSession.plate)
       setJobId(initialSession.jobId)
       if (initialSession.mediaId) setVideo(initialSession.videoSource || 'Video', tokenUrl(`/media/${initialSession.mediaId}/content`), initialSession.mediaId)
-      loadJob(initialSession.jobId, { name: initialSession.videoSource, focusId: initialSession.appearanceId, focusSeconds: initialSession.startSeconds, plate: initialSession.plate || '' })
+      loadJob(initialSession.jobId, { gen, name: initialSession.videoSource, focusId: initialSession.appearanceId, focusSeconds: initialSession.startSeconds, plate: initialSession.plate || '' })
     } else if (initialSession?.mediaId) {
       // Starting a job is not idempotent: drop the request from history so a reload does not repeat it.
       onSessionConsumed?.()
       analyzeMedia({ id: initialSession.mediaId, original_name: initialSession.videoSource || 'Video' })
     } else {
+      const gen = generation.current
       jobService.getJobs({ status: 'succeeded', limit: 1 }).then((data) => {
         const latest = data?.items?.[0]
-        if (latest) { setJobId(latest.id); openJob(latest) }
+        // Something else was opened meanwhile: keep it.
+        if (latest && gen === generation.current) { setJobId(latest.id); openJob(latest) }
       }).catch(() => {})
     }
-  }, [initialSession, loadJob, analyzeMedia, openJob, setVideo, onSessionConsumed])
+  }, [initialSession, loadJob, analyzeMedia, openJob, setVideo, onSessionConsumed, takeOver])
 
   useEffect(() => () => {
     clearTimeout(pollTimer.current)
@@ -305,11 +392,11 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
     onTimeUpdate: (event) => {
       const video = event.currentTarget
       setPlayer((value) => ({ ...value, time: video.currentTime }))
-      // At the end of the selected appearance: go on to the next one, or pause.
-      if (video.paused || !active || video.currentTime < active.endSeconds || video.currentTime > active.endSeconds + 1) return
-      const index = shown.findIndex((segment) => segment.id === active.id)
-      const next = index >= 0 ? shown[index + 1] : null
-      if (settings.autoplayNext && next) select(next)
+      // At the end of the selected appearance: go on to the next one, or pause (once).
+      if (video.paused || !active || ended.current === active.id || video.currentTime < active.endSeconds || video.currentTime > active.endSeconds + 1) return
+      ended.current = active.id
+      const next = nextToAutoplay({ shown, activeId: active.id, browsing: browsing.current, autoplayNext: settings.autoplayNext, query: rankedQuery.current })
+      if (next) select(next)
       else video.pause()
     },
     onPlay: () => setPlayer((value) => ({ ...value, playing: true })),
@@ -335,7 +422,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   return {
     videoRef, videoEvents, controls, player,
     segments, shown, active, select, topK, setTopK,
-    targetPlate, setTargetPlate, search, scanning,
+    targetPlate, setTargetPlate, search, scanning, loading: loadingGen !== null,
     source, jobId, job, phase, upload, analyzeMedia, openJob,
     pipelines, pipelineId, setPipelineId, applyReview,
   }

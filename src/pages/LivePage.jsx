@@ -4,6 +4,7 @@ import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAl
 import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
 import { traceEntry } from '../lib/pipelineText.js'
+import { autoRestartText } from '../lib/autoRestart.js'
 import { cameraPipeline, findPipeline, isLivePipeline, modelLabel, pipelineOption } from '../lib/pipelines.js'
 import { formatClock, formatNumber } from '../lib/format'
 import { SESSION_ERRORS } from '../lib/labels'
@@ -246,6 +247,7 @@ export function LivePage() {
   }
   const active = Boolean(session && ACTIVE.includes(session.status))
   const state = sessionState(session)
+  const restartText = autoRestartText(camera, active)
   // The OCR model of the running session, else the one "Bật phiên" would start with.
   const running = active ? findPipeline(pipelines, session.pipeline_id) : null
   const livePipelines = pipelines.filter(isLivePipeline)
@@ -342,6 +344,7 @@ export function LivePage() {
 
               {session?.status === 'queued' && <Notice tone="warning">Đang chờ GPU: một video tải lên đang được phân tích, hoặc đã đủ số camera chạy cùng lúc. Phiên tự bắt đầu khi có chỗ.</Notice>}
               {session?.error_code && !active && <Notice tone="danger" title="Phiên trước kết thúc vì lỗi">{SESSION_ERRORS[session.error_code] || translateDetail(session.error_message) || session.error_code}</Notice>}
+              {restartText && <Notice tone="warning" title="Camera 24/7 đang chờ tự bật lại">{restartText}</Notice>}
               {error && <Notice tone="danger" title="Không thực hiện được">{error}</Notice>}
 
               <LivePlayer camera={camera} running={active} session={session} />

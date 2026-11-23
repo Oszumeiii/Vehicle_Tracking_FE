@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cameraPipeline, defaultLivePipeline, findPipeline, isLivePipeline, modelLabel, pipelineSettings } from '../src/lib/pipelines.js'
+import { cameraPipeline, defaultLivePipeline, findPipeline, isLivePipeline, modelLabel, pipelineOption, pipelineSettings } from '../src/lib/pipelines.js'
 
 // Shaped like GET /api/v2/pipelines on the laptop: a preparation profile, SVTRv2 (renamed from
 // the old resnet34c id), SE-ResNet34-C, and an image+video recognizer a live camera cannot run.
@@ -48,4 +48,13 @@ test('the badge names the OCR model, falling back to the pipeline name', () => {
   assert.equal(modelLabel(R34C), 'SE-ResNet34-C')
   assert.equal(modelLabel(SINGLE), 'Từng ảnh')
   assert.equal(modelLabel(null), '')
+})
+
+test('the model picker next to "Bật phiên" names the model, the default and an experiment', () => {
+  const HFPS = { ...SVTR, id: 'pbl6-svtrv2-regional-joint5-hfps-v1', aliases: [], name: 'Thử nghiệm · SVTRv2 lấy mẫu 15/20/25 fps → OCR joint 5 frame (chỉ 1 camera)' }
+  const list = [...ALL, HFPS]
+  assert.equal(pipelineOption(SVTR, list), 'SVTRv2 (mặc định)')
+  assert.equal(pipelineOption(R34C, list), 'SE-ResNet34-C')
+  assert.equal(pipelineOption(HFPS, list), 'SVTRv2 · thử nghiệm')
+  assert.equal(pipelineOption({ ...R34C, ready: false }, list), 'SE-ResNet34-C (chưa sẵn sàng)')
 })

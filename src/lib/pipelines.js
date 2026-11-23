@@ -39,3 +39,10 @@ export function modelLabel(pipeline) {
   if (/resnet34/i.test(recognizer)) return 'SE-ResNet34-C'
   return pipeline?.name || pipeline?.id || ''
 }
+
+/** A model picker option: the OCR model, marked when it is an experiment, the default or not ready. */
+export function pipelineOption(pipeline, pipelines) {
+  const experimental = /^thử nghiệm/i.test(pipeline.name || '')
+  const fallback = defaultLivePipeline(pipelines)
+  return `${modelLabel(pipeline)}${experimental ? ' · thử nghiệm' : ''}${fallback?.id === pipeline.id ? ' (mặc định)' : ''}${pipeline.ready ? '' : ' (chưa sẵn sàng)'}`
+}

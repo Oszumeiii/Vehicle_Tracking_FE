@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAlwaysOn, startSession, stopSession, updateCamera } from '../api/live.js'
+import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAlwaysOn, setCameraPipeline, startSession, stopSession, updateCamera } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
 import { traceEntry } from '../lib/pipelineText.js'
-import { cameraPipeline, findPipeline, modelLabel } from '../lib/pipelines.js'
+import { cameraPipeline, findPipeline, isLivePipeline, modelLabel, pipelineOption } from '../lib/pipelines.js'
 import { formatClock, formatNumber } from '../lib/format'
 import { SESSION_ERRORS } from '../lib/labels'
 import { translateDetail } from '../lib/errorMessages'
@@ -15,7 +15,7 @@ import { LiveFeed } from '../features/live/LiveFeed'
 import { PipelineView } from '../features/live/PipelineView'
 import { CameraSettings, History, Recording, WatchlistDrawer, fromResult } from '../features/live/CameraTabs'
 import {
-  Badge, Button, EmptyState, ErrorState, Input, Menu, Notice, PlateInput, SkeletonList, Stat, Tabs, cx, usePageTitle, useShortcut,
+  Badge, Button, EmptyState, ErrorState, Input, Menu, Notice, PlateInput, Select, SkeletonList, Stat, Tabs, cx, usePageTitle, useShortcut,
 } from '../ui'
 
 const FEED_SIZE = 60
@@ -160,6 +160,8 @@ export function LivePage() {
   const [watching, setWatching] = useState(false)
   const [watchCount, setWatchCount] = useState(null)
   const [pipelines, setPipelines] = useState([])
+  // The model picked next to "Bật phiên" (null: the camera's own model).
+  const [choice, setChoice] = useState(null)
   const plateRef = useRef(null)
   const soundRef = useRef(sound)
   useEffect(() => { soundRef.current = sound }, [sound])
@@ -181,6 +183,7 @@ export function LivePage() {
     setTraces([])
     setError('')
     setSession(next?.active_session || null)
+    setChoice(null)
     setParams(next ? { camera: next.id } : {}, { replace: true })
   }, [setParams])
 
@@ -243,11 +246,23 @@ export function LivePage() {
   }
   const active = Boolean(session && ACTIVE.includes(session.status))
   const state = sessionState(session)
-  const start = () => act(async () => setSession(await startSession(camera)))
   // The OCR model of the running session, else the one "Bật phiên" would start with.
   const running = active ? findPipeline(pipelines, session.pipeline_id) : null
+  const livePipelines = pipelines.filter(isLivePipeline)
   const next = !active && camera ? cameraPipeline(camera, pipelines) : null
-  const model = running || next
+  const picked = !active ? findPipeline(livePipelines, choice) : null
+  const chosen = picked?.ready ? picked : next
+  const model = running || chosen
+  const start = () => act(async () => {
+    let target = camera
+    // A model picked here becomes the camera's model, so 24/7 restarts keep using it.
+    if (chosen && chosen.id !== next?.id) {
+      target = await setCameraPipeline(camera, chosen.id)
+      replaceCamera(target)
+    }
+    setSession(await startSession(target))
+    setChoice(null)
+  })
 
   const tabs = camera ? [
     { value: 'feed', label: 'Biển số mới', count: tracks.length || undefined },
@@ -285,17 +300,33 @@ export function LivePage() {
                   <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
                     <Badge tone={state.tone} dot>{state.label}</Badge>
                     <span>{SOURCE[camera.source_type] || 'Luồng'}</span>
-                    {model && <span title={`${running ? 'Phiên đang chạy dùng' : 'Bật phiên sẽ dùng'} ${model.name}`}>· OCR {modelLabel(model)}</span>}
+                    {model && (active || livePipelines.length < 2) && <span title={`${running ? 'Phiên đang chạy dùng' : 'Bật phiên sẽ dùng'} ${model.name}`}>· OCR {modelLabel(model)}</span>}
                     {camera.always_on && <span>· chạy 24/7</span>}
                     {session?.stats?.sampling_scale < 1 && <span title="Nhiều camera dùng chung GPU nên mỗi camera được xử lý ít khung hình hơn">· chia GPU ×{session.stats.sampling_scale}</span>}
                     {stream && stream !== 'open' && <span>· {stream === 'connecting' ? 'đang kết nối luồng sự kiện…' : 'mất luồng sự kiện, đang thử lại'}</span>}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {active ? (
                     <Button icon="pause" loading={busy} disabled={session.status === 'stopping'} onClick={() => act(async () => { setSession(await stopSession(session.id)); await load() })}>Dừng phiên</Button>
                   ) : (
-                    <Button variant="primary" icon="play_arrow" loading={busy} onClick={start}>Bật phiên</Button>
+                    <>
+                      {livePipelines.length > 1 && (
+                        <Select
+                          aria-label="Model nhận diện cho phiên"
+                          title={chosen ? `Phiên sẽ dùng ${chosen.name}. Model chọn ở đây được lưu cho camera, kể cả khi chạy 24/7.` : undefined}
+                          value={chosen?.id ?? ''}
+                          disabled={busy}
+                          onChange={(event) => setChoice(event.target.value)}
+                          className="w-auto max-w-[14rem]"
+                        >
+                          {livePipelines.map((pipeline) => (
+                            <option key={pipeline.id} value={pipeline.id} disabled={!pipeline.ready}>{pipelineOption(pipeline, pipelines)}</option>
+                          ))}
+                        </Select>
+                      )}
+                      <Button variant="primary" icon="play_arrow" loading={busy} onClick={start}>Bật phiên</Button>
+                    </>
                   )}
                   <Menu
                     label="Tuỳ chọn camera"

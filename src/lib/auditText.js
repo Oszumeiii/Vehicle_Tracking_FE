@@ -21,7 +21,14 @@ export const AUDIT_ACTIONS = {
   'session.stop': 'Dừng phiên',
   'session.delete': 'Xóa phiên',
   'watchlist.add': 'Thêm vào danh sách theo dõi',
+  'watchlist.update': 'Sửa mục theo dõi',
   'watchlist.delete': 'Bỏ khỏi danh sách theo dõi',
+  'notification.link_requested': 'Tạo liên kết Telegram',
+  'notification.link': 'Kết nối Telegram',
+  'notification.create': 'Thêm webhook',
+  'notification.update': 'Sửa kênh thông báo',
+  'notification.delete': 'Xóa kênh thông báo',
+  'notification.test': 'Gửi tin thử',
 }
 
 /** Filter choices: every action, plus whole groups ("auth." matches every sign-in action). */
@@ -34,6 +41,7 @@ export const AUDIT_FILTERS = [
   ['camera.', 'Camera'],
   ['session.', 'Phiên live'],
   ['watchlist.', 'Danh sách theo dõi'],
+  ['notification.', 'Kênh thông báo'],
   ['user.', 'Tài khoản'],
   ['job.', 'Tác vụ (xuất / xóa)'],
   ['media.', 'Video tải lên (khai báo / xóa)'],
@@ -56,6 +64,10 @@ const FIELDS = {
   is_active: 'trạng thái',
   password: 'mật khẩu',
   recorded_at: 'thời điểm quay',
+  note: 'ghi chú',
+  priority: 'mức ưu tiên',
+  expires_at: 'hạn theo dõi',
+  shared: 'dùng chung',
 }
 
 /** A short Vietnamese summary of an entry's details. */
@@ -65,6 +77,10 @@ export function auditDetail(entry) {
   if (d.plate) parts.push(`biển ${d.plate}${d.match && d.match !== 'exact' ? ` (${d.match === 'fuzzy' ? 'gần đúng' : 'chứa'})` : ''}`)
   if (d.email && entry.action?.startsWith('auth.')) parts.push(d.email)
   if (d.reason) parts.push(REASONS[d.reason] || d.reason)
+  if (d.kind && entry.action?.startsWith('notification.')) parts.push(d.kind === 'telegram' ? 'Telegram' : 'webhook')
+  if (d.label && entry.action?.startsWith('notification.')) parts.push(`"${d.label}"`)
+  if (d.host) parts.push(d.host)
+  if (typeof d.ok === 'boolean') parts.push(d.ok ? 'gửi được' : 'gửi lỗi')
   if (d.name) parts.push(`"${d.name}"`)
   if (d.email && entry.action?.startsWith('user.')) parts.push(d.email)
   if (Array.isArray(d.changed) && d.changed.length) parts.push(`đổi ${d.changed.map((f) => FIELDS[f] || f).join(', ')}`)

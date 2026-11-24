@@ -104,6 +104,10 @@ test('pipeline steps and trace lines explain each track in Vietnamese', () => {
   assert.deepEqual(steps[1].breakdown, [['Có chuyển động', 250], ['Đang bám một xe', 50]])
   assert.deepEqual(steps[4].breakdown, [['không đủ 5 ảnh biển dùng được', 3]])
   assert.deepEqual(steps[6].metrics[0], ['Đã lưu', '7'])
+  assert.equal(steps[5].metrics.length, 4, 'sessions from before the OCR thread have no queue row')
+  const ocr = { ...session.stats.stages.ocr, pending: 2, peak_pending: 3 }
+  const queued = pipelineSteps({ ...session, stats: { stages: { ...session.stats.stages, ocr } } })
+  assert.deepEqual(queued[5].metrics.at(-1), ['Đang chờ đọc', '2'])
   assert.equal(pipelineSteps({ stats: {} }), null)
 
   const base = { live_session_id: 's1', created_at: '2026-11-02T10:00:00.000Z' }

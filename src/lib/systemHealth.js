@@ -1,5 +1,6 @@
 // Operator alerts from GET /system/health (administrators), in the user's words.
 import { formatRelative } from './format.js'
+import { deliveryError } from './notifications.js'
 
 // What the server reports as the cause, for the cases an operator can act on.
 const CAUSES = [
@@ -51,6 +52,16 @@ export function issueText(issue, now = Date.now()) {
         title: 'Code backend đã đổi nhưng chưa build',
         detail: `Mã nguồn được sửa ${since || 'gần đây'} nhưng chưa được build. Chạy start-all.cmd -Restart để build và khởi động lại.`,
       }
+    case 'ALERTS_FAILING': {
+      // detail: "N alert message(s) not delivered: <error>"
+      const [, count, error] = /^(\d+) alert message\(s\) not delivered(?::\s*(.*))?/.exec(issue.detail || '') || []
+      const channel = (issue.subject || '').replace(/^telegram: /, 'Telegram ').replace(/^webhook: /, 'webhook ')
+      return {
+        title: `Không gửi được cảnh báo qua ${channel || 'kênh thông báo'}`,
+        detail: [count && `${count} tin chưa tới nơi`, error && `nguyên nhân: ${deliveryError(error)}`].filter(Boolean).join(', ') +
+          '. Kiểm tra kênh ở Quản lý → Cài đặt.',
+      }
+    }
     default:
       return { title: issue.code, detail: issue.detail || '' }
   }

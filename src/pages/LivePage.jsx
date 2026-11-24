@@ -5,6 +5,7 @@ import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
 import { traceEntry } from '../lib/pipelineText.js'
 import { autoRestartText } from '../lib/autoRestart.js'
+import { alertHeadline } from '../lib/watchlist.js'
 import { cameraPipeline, findPipeline, isLivePipeline, modelLabel, pipelineOption } from '../lib/pipelines.js'
 import { formatClock, formatNumber } from '../lib/format'
 import { SESSION_ERRORS } from '../lib/labels'
@@ -121,18 +122,31 @@ function Alerts({ alerts, onDismiss }) {
   if (!alerts.length) return null
   return (
     <div aria-live="assertive" className="fixed right-4 top-4 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2">
-      {alerts.map((alert) => (
-        <div key={alert.id} role="alert" className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 text-base text-amber-900 shadow-lg">
-          <MaterialIcon name="bell" className="mt-0.5 text-[16px]" />
-          <span className="flex-1">
-            Phát hiện <span className="font-mono font-semibold">{alert.plate}</span>
-            {alert.distance ? <> (gần khớp <span className="font-mono">{alert.watch_plate}</span>)</> : null} lúc {formatClock(alert.captured_from)}
-          </span>
-          <button type="button" aria-label="Đóng cảnh báo" onClick={() => onDismiss(alert.id)} className="-m-1 rounded p-1 text-amber-700 hover:text-amber-900">
-            <MaterialIcon name="close" className="text-[16px]" />
-          </button>
-        </div>
-      ))}
+      {alerts.map((alert) => {
+        const high = alert.priority === 'high'
+        const headline = alertHeadline(alert)
+        return (
+          <div
+            key={alert.id}
+            role="alert"
+            className={cx(
+              'flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-base shadow-lg',
+              high ? 'border-red-300 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900',
+            )}
+          >
+            <MaterialIcon name="bell" className="mt-0.5 text-[16px]" />
+            <span className="flex-1">
+              {headline && <span className="block text-sm font-semibold uppercase tracking-wide">{headline}</span>}
+              Phát hiện <span className="font-mono font-semibold">{alert.plate}</span>
+              {alert.distance ? <> (gần khớp <span className="font-mono">{alert.watch_plate}</span>)</> : null} lúc {formatClock(alert.captured_from)}
+              {alert.note && <span className="mt-0.5 block text-sm opacity-80">{alert.note}</span>}
+            </span>
+            <button type="button" aria-label="Đóng cảnh báo" onClick={() => onDismiss(alert.id)} className={cx('-m-1 rounded p-1', high ? 'text-red-700 hover:text-red-900' : 'text-amber-700 hover:text-amber-900')}>
+              <MaterialIcon name="close" className="text-[16px]" />
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 }

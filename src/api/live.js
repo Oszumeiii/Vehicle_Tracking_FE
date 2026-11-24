@@ -121,10 +121,13 @@ export async function setAlwaysOn(camera, enabled) {
   return updateCamera(camera.id, { always_on: enabled, ...auto })
 }
 
+/** Own entries and the shared ones (each with can_edit), newest first. */
 export const listWatchlist = async () => (await request('/api/v2/watchlist?limit=200')).items
 
-export const addWatch = (plate, note) =>
-  request('/api/v2/watchlist', { method: 'POST', body: { plate, ...(note ? { note } : {}) } })
+/** body: { plate, note?, reason?, priority?, expires_at?, shared? } (lib/watchlist.newEntry). */
+export const addWatch = (body) => request('/api/v2/watchlist', { method: 'POST', body })
+
+export const updateWatch = (id, changes) => request(`/api/v2/watchlist/${id}`, { method: 'PATCH', body: changes })
 
 export const removeWatch = (id) => request(`/api/v2/watchlist/${id}`, { method: 'DELETE' })
 

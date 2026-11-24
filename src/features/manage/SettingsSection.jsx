@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/hooks/useAuth'
 import { DEFAULT_DISPLAY_SETTINGS, readDisplaySettings, saveDisplaySettings } from '../../lib/displaySettings'
 import { Badge, Button, Card, Checkbox, DetailList, PageHeader, SegmentedControl, useToast } from '../../ui'
+import { NotificationsCard } from './NotificationsCard'
 
 /** Personal preferences (stored in this browser) and the signed-in account. */
 export function SettingsSection() {
@@ -21,8 +22,9 @@ export function SettingsSection() {
 
   return (
     <>
-      <PageHeader title="Cài đặt" description="Tuỳ chọn hiển thị lưu trên trình duyệt này, và thông tin tài khoản đang đăng nhập." />
+      <PageHeader title="Cài đặt" description="Nơi nhận cảnh báo biển số theo dõi, tuỳ chọn hiển thị lưu trên trình duyệt này, và thông tin tài khoản đang đăng nhập." />
       <div className="flex flex-col gap-5">
+        <NotificationsCard />
         <Card
           title="Tra cứu video"
           description="Thay đổi được lưu ngay."

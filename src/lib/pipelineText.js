@@ -94,12 +94,14 @@ export function pipelineSteps(session) {
     {
       key: 'ocr',
       title: 'OCR ghép 5 ảnh',
-      what: `Mô hình đọc ký tự từ cả 5 ảnh cùng lúc. Độ tin cậy từ ${number(ocr.threshold, 2)} trở lên thì đánh dấu đọc rõ.`,
+      what: `Mô hình đọc ký tự từ cả 5 ảnh cùng lúc, trên một luồng riêng nên không làm chậm việc đọc khung hình. Độ tin cậy từ ${number(ocr.threshold, 2)} trở lên thì đánh dấu đọc rõ.`,
       metrics: [
         ['Đọc rõ', number(ocr.readable)],
         ['Tin cậy thấp', number(ocr.low_confidence)],
         ['Không đọc được', number(ocr.unreadable)],
         ['Thời gian / track', ms(ocr.ms_per_track)],
+        // Sessions started before the background OCR thread have no queue to report.
+        ...(ocr.pending === undefined ? [] : [['Đang chờ đọc', number(ocr.pending)]]),
       ],
     },
     {

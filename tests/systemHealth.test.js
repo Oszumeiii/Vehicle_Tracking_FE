@@ -27,6 +27,13 @@ test('issueText explains each alert in Vietnamese', () => {
   assert.equal(pipeline.detail, 'Nguyên nhân: thiếu file model (checkpoint).')
   assert.match(issueText(issue('JOBS_WAITING', { since: '2026-11-13T11:00:00Z' }), NOW).detail, /1 giờ trước/)
   assert.match(issueText(issue('DISK_LOW')).title, /gần đầy/)
+  const alerts = issueText(issue('ALERTS_FAILING', {
+    subject: 'telegram: @tuan',
+    detail: '2 alert message(s) not delivered: Telegram: Forbidden: bot was blocked by the user',
+  }))
+  assert.equal(alerts.title, 'Không gửi được cảnh báo qua Telegram @tuan')
+  assert.equal(alerts.detail, '2 tin chưa tới nơi, nguyên nhân: người nhận đã chặn hoặc xóa bot. Kiểm tra kênh ở Quản lý → Cài đặt.')
+  assert.match(issueText(issue('ALERTS_FAILING', { subject: 'webhook', detail: '1 alert message(s) not delivered.' })).title, /qua webhook/)
   // A code this build does not know still shows what the server said.
   assert.deepEqual(issueText(issue('NEW_CODE', { detail: 'something' })), { title: 'NEW_CODE', detail: 'something' })
 })

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { addWatch, cameraResults, deleteCamera, listWatchlist, recordingCoverage, recordingPath, removeWatch, setCameraLocation, setCameraPipeline, videoSrc } from '../../api/live.js'
+import { cameraResults, deleteCamera, recordingCoverage, recordingPath, setCameraLocation, setCameraPipeline, videoSrc } from '../../api/live.js'
 import { LocationEditor } from '../../components/LocationEditor.jsx'
 import ZoneEditor from '../../components/ZoneEditor.jsx'
 import { locationBody } from '../../lib/journey.js'
 import { cameraPipeline, defaultLivePipeline, findPipeline, isLivePipeline } from '../../lib/pipelines.js'
 import { formatClock } from '../../lib/format'
-import { Button, ConfirmDialog, Drawer, EmptyState, ErrorState, Field, Input, Notice, PlateBadge, PlateInput, Select, SkeletonList, useToast } from '../../ui'
+import { Button, ConfirmDialog, ErrorState, Field, Input, Notice, Select, SkeletonList, useToast } from '../../ui'
 import { LiveFeed } from './LiveFeed'
 
 export const fromResult = (row) => ({
@@ -184,52 +184,4 @@ export function CameraSettings({ camera, cameras, active, session, pipelines = [
   )
 }
 
-/** Plates to watch on every camera: a match (or one character off) raises an alert. */
-export function WatchlistDrawer({ open, onClose, onCount }) {
-  const toast = useToast()
-  const [items, setItems] = useState(null)
-  const [plate, setPlate] = useState('')
-  const [note, setNote] = useState('')
-  const [error, setError] = useState('')
-  const [adding, setAdding] = useState(false)
-  const refresh = useCallback(() => listWatchlist().then((list) => { setItems(list); onCount?.(list.length) }).catch((e) => setError(e.message)), [onCount])
-  useEffect(() => { refresh() }, [refresh])
-  const add = async (event) => {
-    event.preventDefault()
-    const clean = plate.replace(/[^A-Za-z0-9]/g, '')
-    if (!clean) { setError('Nhập biển số cần theo dõi.'); return }
-    setAdding(true)
-    setError('')
-    try { await addWatch(clean, note.trim()); setPlate(''); setNote(''); toast.success(`Đã theo dõi ${clean}.`); refresh() } catch (addError) { setError(addError.message) } finally { setAdding(false) }
-  }
-  const remove = async (item) => {
-    try { await removeWatch(item.id); toast.success(`Đã bỏ theo dõi ${item.plate}.`); refresh() } catch (removeError) { toast.error(removeError) }
-  }
-  return (
-    <Drawer open={open} onClose={onClose} title="Danh sách theo dõi" description="Biển trong danh sách xuất hiện trên bất kỳ camera nào (khớp hoặc lệch 1 ký tự) sẽ báo ngay trên trang này.">
-      <form onSubmit={add} className="mb-5 flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
-        <Field label="Biển số" error={error}>
-          {(props) => <PlateInput {...props} icon={null} maxLength={16} value={plate} onChange={setPlate} placeholder="VD: ABC1D23" />}
-        </Field>
-        <Field label="Ghi chú" hint="Không bắt buộc, VD: xe cần tìm theo yêu cầu số 12.">
-          {(props) => <Input {...props} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />}
-        </Field>
-        <Button type="submit" variant="primary" icon="bell" loading={adding} className="self-end">Theo dõi</Button>
-      </form>
-      {items === null ? <SkeletonList rows={3} /> : !items.length ? (
-        <EmptyState compact icon="bell" title="Chưa theo dõi biển nào" />
-      ) : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-center gap-3 px-3 py-2.5">
-              <PlateBadge plate={item.plate} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm text-slate-500" title={item.note}>{item.note || '—'}</span>
-              <Button size="sm" variant="ghost" onClick={() => remove(item)}>Bỏ theo dõi</Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && items && !plate && <Notice tone="danger" className="mt-3">{error}</Notice>}
-    </Drawer>
-  )
-}
+export { WatchlistDrawer } from './WatchlistDrawer'

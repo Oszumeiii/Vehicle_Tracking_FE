@@ -1,13 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createSet, deleteSet, getItem, listSets, nextItem, saveLabel, setReport as fetchReport } from '../../api/evaluation.js'
-import { evidenceUrl, listCameras } from '../../api/live.js'
-import { useAuth } from '../auth/hooks/useAuth'
-import { formatNumber, formatPercent } from '../../lib/format'
 import {
-  Button, ConfirmDialog, EmptyState, ErrorState, Field, Input, Menu, Modal, Notice, PageHeader, PlateInput, Select, SkeletonList, Stat, Table, Tabs, Td, Th, Tr, cx, useToast,
+  addMiss, createSet, deleteMiss, deleteSet, getItem, listSets, listWindows, nextItem, saveLabel, setReport as fetchReport,
+} from '../../api/evaluation.js'
+import { evidenceUrl, listCameras, videoSrc } from '../../api/live.js'
+import { useAuth } from '../auth/hooks/useAuth'
+import { formatNumber, formatPercent, formatTimecode } from '../../lib/format'
+import {
+  Button, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Input, Menu, Modal, Notice, PageHeader, PlateInput, Select, SkeletonList, Stat, Table, Tabs, Td, Th, Tr, cx, useToast,
 } from '../../ui'
 
 const percent = (value) => (value === null || value === undefined ? '—' : formatPercent(value, 1))
+const clock = (seconds) => formatTimecode(seconds, { tenths: false })
+/** Seconds of lead-in before the car, so the labeller sees it arrive. */
+const LEAD_IN = 2
+const isWindowSet = (set) => Array.isArray(set?.params?.windows)
+
+/** The replayed video at the moment one car passes; the file stays loaded between items. */
+function TrackVideo({ video }) {
+  const ref = useRef(null)
+  const start = video.start_seconds
+  const seek = useCallback(() => {
+    const element = ref.current
+    if (!element) return
+    element.currentTime = Math.max(0, start - LEAD_IN)
+    element.play().catch(() => {})
+  }, [start])
+  useEffect(() => { if (ref.current?.readyState >= 1) seek() }, [seek])
+  return (
+    <div className="flex flex-col gap-2">
+      <video ref={ref} controls muted preload="metadata" className="aspect-video w-full rounded-md bg-slate-900" onLoadedMetadata={seek} src={videoSrc(video.url)} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+        <span>Xe đi qua lúc <span className="font-mono text-slate-700">{clock(video.start_seconds)}</span> – <span className="font-mono text-slate-700">{clock(video.end_seconds)}</span> trong video</span>
+        <Button size="sm" variant="ghost" icon="restart_alt" onClick={seek}>Xem lại lúc xe đi qua</Button>
+      </div>
+    </div>
+  )
+}
 
 /** Authenticated evidence images of an item as object URLs, revoked when the item changes. */
 function useEvidence(item) {
@@ -114,6 +142,7 @@ function Labeler({ set, onProgress }) {
           </div>
         ))}
       </div>
+      {item.video && <TrackVideo video={item.video} />}
       <form onSubmit={(event) => { event.preventDefault(); if (text.trim()) save(text) }} className="flex flex-wrap items-end gap-2">
         <Field label="Biển số đọc được" className="w-full sm:w-64">
           {(props) => <PlateInput {...props} icon={null} ref={input} disabled={busy} maxLength={20} value={text} onChange={setText} onKeyDown={onKeyDown} placeholder="VD: ABC1D23" />}
@@ -130,6 +159,118 @@ function Labeler({ set, onProgress }) {
         {images.frame && <Button size="sm" variant="ghost" icon="image" onClick={() => setShowFrame((value) => !value)}>{showFrame ? 'Ẩn khung hình' : 'Xem khung hình chứa xe'}</Button>}
       </div>
       {showFrame && images.frame && <img alt="Khung hình chứa xe" src={images.frame} className="w-full rounded-md bg-slate-900" />}
+    </div>
+  )
+}
+
+/** How close (s) a car must be to a found track for the panel to say the system saw it. */
+const NEAR_TRACK = 1
+
+/**
+ * Vehicles the system missed (window sets): watch a stretch of the video and record each car it
+ * did not find. Found tracks show as marks on the timeline (times only, never the reading).
+ */
+function MissesPanel({ set, onProgress }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  const [index, setIndex] = useState(0)
+  const [now, setNow] = useState(0)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const video = useRef(null)
+  const input = useRef(null)
+  const load = useCallback(() => listWindows(set.id).then(setData).catch((loadError) => setError(loadError.message)), [set.id])
+  useEffect(() => { load() }, [load])
+  const current = data?.windows[index]
+  const from = current?.from
+  const seek = useCallback((seconds) => {
+    const element = video.current
+    if (!element) return
+    element.currentTime = Math.max(0, seconds)
+    element.play().catch(() => {})
+  }, [])
+  // A newly chosen window starts from its beginning.
+  useEffect(() => { if (from !== undefined && video.current?.readyState >= 1) seek(from) }, [from, seek])
+
+  const act = async (action) => {
+    setBusy(true)
+    setError('')
+    try { await action(); await load(); onProgress() } catch (actionError) { setError(actionError.message) } finally { setBusy(false) }
+  }
+  const record = (plate) => act(async () => {
+    await addMiss(set.id, index, Math.round(now * 10) / 10, plate)
+    setText('')
+    input.current?.focus()
+  })
+  const onKeyDown = (event) => {
+    if (busy || event.key !== 'Enter') return
+    event.preventDefault()
+    if (event.ctrlKey || event.metaKey) record(null)
+    else if (text.trim()) record(text)
+  }
+
+  if (error && !data) return <ErrorState error={{ message: error }} />
+  if (!data) return <SkeletonList rows={3} />
+  const span = current.to - current.from
+  const at = (seconds) => `${Math.min(100, Math.max(0, ((seconds - current.from) / span) * 100))}%`
+  const seen = current.tracks.some((t) => now >= t.start_seconds - NEAR_TRACK && now <= t.end_seconds + NEAR_TRACK)
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4">
+      <p className="text-sm text-slate-500">
+        Xem hết từng đoạn video. Vạch xanh là lúc máy tìm thấy một xe. Khi có xe đi qua mà <span className="font-medium text-slate-700">không có vạch xanh</span>, tạm dừng ở lúc biển rõ nhất rồi ghi lại. Xe đỗ bên đường và xe không thấy biển trước thì bỏ qua.
+      </p>
+      <Field label="Đoạn video" className="w-full sm:w-[28rem]">
+        {(props) => (
+          <Select {...props} value={index} onChange={(event) => setIndex(Number(event.target.value))}>
+            {data.windows.map((w) => (
+              <option key={w.index} value={w.index}>
+                Đoạn {w.index + 1}: {clock(w.from)} – {clock(w.to)} · máy thấy {w.tracks.length} xe · bạn ghi {w.my_misses.length} xe sót
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <video ref={video} controls muted preload="metadata" className="aspect-video w-full rounded-md bg-slate-900" onLoadedMetadata={() => seek(current.from)} onTimeUpdate={(event) => setNow(event.currentTarget.currentTime)} src={videoSrc(data.video_url)} />
+      <div className="flex flex-col gap-1.5">
+        <div className="relative h-6 overflow-hidden rounded bg-slate-100" aria-label="Dòng thời gian của đoạn">
+          {current.tracks.map((t) => (
+            <button key={`${t.start_seconds}-${t.end_seconds}`} type="button" title={`Máy thấy xe lúc ${clock(t.start_seconds)}`} onClick={() => seek(t.start_seconds - LEAD_IN)} className="absolute inset-y-1 min-w-[3px] rounded-sm bg-blue-500/80 hover:bg-blue-700" style={{ left: at(t.start_seconds), width: `calc(${at(t.end_seconds)} - ${at(t.start_seconds)})` }} />
+          ))}
+          {current.my_misses.map((m) => <span key={m.id} title={`Xe sót lúc ${clock(m.video_seconds)}`} className="absolute inset-y-0 w-[3px] bg-red-600" style={{ left: at(m.video_seconds) }} />)}
+          <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-slate-900" style={{ left: at(now) }} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+          <span>
+            Đang xem <span className="font-mono text-slate-700">{clock(now)}</span> ·{' '}
+            {seen ? <span className="text-blue-700">máy có ghi nhận xe lúc này</span> : <span>máy không ghi nhận xe nào lúc này</span>}
+          </span>
+          <span>Đoạn dài {clock(span)} · máy thấy {current.tracks.length} xe</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={`Biển số xe bị sót lúc ${clock(now)}`} className="w-full sm:w-64">
+          {(props) => <PlateInput {...props} icon={null} ref={input} disabled={busy} maxLength={20} value={text} onChange={setText} onKeyDown={onKeyDown} placeholder="VD: ABC1D23" />}
+        </Field>
+        <Button variant="primary" icon="add" disabled={busy || !text.trim()} onClick={() => record(text)}>Ghi xe bị sót<Kbd>↵</Kbd></Button>
+        <Button disabled={busy} onClick={() => record(null)}>Có xe nhưng không đọc được biển<Kbd>Ctrl ↵</Kbd></Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {current.my_misses.length > 0 && (
+        <div className="rounded-lg border border-slate-200">
+          <Table label="Xe bị sót bạn đã ghi trong đoạn này">
+            <thead><tr><Th>Thời điểm</Th><Th>Biển số</Th><Th align="right"><span className="sr-only">Thao tác</span></Th></tr></thead>
+            <tbody>
+              {current.my_misses.map((m) => (
+                <Tr key={m.id}>
+                  <Td><button type="button" className="font-mono text-blue-700 hover:underline" onClick={() => seek(m.video_seconds - LEAD_IN)}>{clock(m.video_seconds)}</button></Td>
+                  <Td className="font-mono">{m.plate_text ?? 'Không đọc được'}</Td>
+                  <Td align="right"><IconButton icon="delete" label="Xóa xe này" size="sm" disabled={busy} onClick={() => act(() => deleteMiss(set.id, m.id))} /></Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
     </div>
   )
 }
@@ -315,6 +456,11 @@ export function LabelingSection() {
   const refresh = useCallback(async () => apply(await listSets()), [apply])
   useEffect(() => { listSets().then(apply).catch(() => setSets([])) }, [apply])
   const set = sets?.find((s) => s.id === selectedId)
+  const tabs = [
+    { value: 'label', label: 'Gán nhãn' },
+    ...(isWindowSet(set) ? [{ value: 'misses', label: 'Xe bị sót' }] : []),
+    ...(isAdmin ? [{ value: 'report', label: 'Báo cáo ngưỡng' }] : []),
+  ]
   const remove = async () => {
     setDeleting(true)
     try { await deleteSet(set.id); toast.success(`Đã xóa bộ mẫu ${set.name}.`); await refresh() } catch (error) { toast.error(error) } finally { setDeleting(false); setConfirmDelete(false) }
@@ -343,7 +489,7 @@ export function LabelingSection() {
             </Field>
             {set && (
               <div className="min-w-[14rem] flex-1">
-                <p className="mb-1.5 text-sm text-slate-500">{formatNumber(set.items)} mẫu · {formatNumber(set.labelled_items)} đã có nhãn · {set.labelers} người gán · của bạn {formatNumber(set.my_labels)}</p>
+                <p className="mb-1.5 text-sm text-slate-500">{formatNumber(set.items)} mẫu · {formatNumber(set.labelled_items)} đã có nhãn · {set.labelers} người gán · của bạn {formatNumber(set.my_labels)}{isWindowSet(set) ? ` · bạn ghi ${formatNumber(set.my_misses ?? 0)} xe sót` : ''}</p>
                 <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Tiến độ của bạn" aria-valuemin={0} aria-valuemax={set.items} aria-valuenow={set.my_labels}>
                   <div className={cx('h-full rounded-full', set.my_labels >= set.items ? 'bg-emerald-600' : 'bg-blue-600')} style={{ width: `${(set.my_labels / Math.max(set.items, 1)) * 100}%` }} />
                 </div>
@@ -351,8 +497,12 @@ export function LabelingSection() {
             )}
             {isAdmin && set && <Menu label="Thao tác với bộ mẫu" items={[{ label: 'Xóa bộ mẫu', icon: 'delete', danger: true, onClick: () => setConfirmDelete(true) }]} />}
           </div>
-          {isAdmin && <Tabs label="Gán nhãn hoặc báo cáo" tabs={[{ value: 'label', label: 'Gán nhãn' }, { value: 'report', label: 'Báo cáo ngưỡng' }]} value={tab} onChange={(value) => { setTab(value); refresh().catch(() => {}) }} />}
-          {set && (tab === 'report' && isAdmin ? <Report key={set.id} set={set} /> : <Labeler key={set.id} onProgress={() => refresh().catch(() => {})} set={set} />)}
+          {tabs.length > 1 && <Tabs label="Gán nhãn, xe bị sót hoặc báo cáo" tabs={tabs} value={tab} onChange={(value) => { setTab(value); refresh().catch(() => {}) }} />}
+          {set && (tab === 'report' && isAdmin
+            ? <Report key={set.id} set={set} />
+            : tab === 'misses' && isWindowSet(set)
+              ? <MissesPanel key={set.id} onProgress={() => refresh().catch(() => {})} set={set} />
+              : <Labeler key={set.id} onProgress={() => refresh().catch(() => {})} set={set} />)}
         </div>
       )}
       <CreateSetModal open={creating} onClose={() => setCreating(false)} onCreated={async (created) => { setCreating(false); toast.success(`Đã tạo bộ mẫu ${created.name || ''}.`); await refresh(); setSelectedId(created.id) }} />

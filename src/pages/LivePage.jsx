@@ -138,7 +138,9 @@ function Alerts({ alerts, onDismiss }) {
             <span className="flex-1">
               {headline && <span className="block text-sm font-semibold uppercase tracking-wide">{headline}</span>}
               Phát hiện <span className="font-mono font-semibold">{alert.plate}</span>
-              {alert.distance ? <> (gần khớp <span className="font-mono">{alert.watch_plate}</span>)</> : null} lúc {formatClock(alert.captured_from)}
+              {alert.match_reason === 'alternative' && typeof alert.match_probability === 'number'
+                ? <> (có thể là <span className="font-mono">{alert.watch_plate}</span>, model cân nhắc {Math.round(alert.match_probability * 100)}%)</>
+                : alert.distance ? <> (gần khớp <span className="font-mono">{alert.watch_plate}</span>)</> : null} lúc {formatClock(alert.captured_from)}
               {alert.note && <span className="mt-0.5 block text-sm opacity-80">{alert.note}</span>}
             </span>
             <button type="button" aria-label="Đóng cảnh báo" onClick={() => onDismiss(alert.id)} className={cx('-m-1 rounded p-1', high ? 'text-red-700 hover:text-red-900' : 'text-amber-700 hover:text-amber-900')}>

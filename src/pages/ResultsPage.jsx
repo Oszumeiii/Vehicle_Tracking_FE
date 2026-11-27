@@ -3,12 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTabNavigate } from '../app/useTabNavigate'
 import { reportService } from '../features/reports/services/reportService'
-import { listCameras } from '../api/live.js'
+import { listCameras, similarPlates } from '../api/live.js'
 import { ResultDetail } from '../features/results/ResultDetail'
 import { reportCsv } from '../lib/reportCsv'
 import { REVIEW_STATUS } from '../lib/labels'
 import { formatDateTime, formatNumber, formatRelative, truncateMiddle } from '../lib/format'
 import { matchLabel } from '../lib/plateMatch'
+import { cleanPlate } from '../lib/journey'
+import { changesBadge, changesText, similarTiers } from '../lib/similar.js'
 import {
   Badge, Button, ConfidenceBadge, Drawer, EmptyState, ErrorState, EvidenceImage, Notice, Page, PlateBadge, PlateInput,
   SegmentedControl, Select, SkeletonList, StatusBadge, Table, Td, Th, Toolbar, Tr, useShortcut,
@@ -31,8 +33,53 @@ function SourceCell({ item }) {
 
 /** Why an approximate-search result matched (model alternative, often-confused character...). */
 function MatchBadge({ item, query }) {
+  if (item.matchChanges?.length)
+    return <Badge tone="warning" title={`Khác biển đang tìm ở ký tự dễ nhầm: ${changesText(item.matchChanges)}`}>{changesBadge(item.matchChanges)}</Badge>
   const label = query ? matchLabel(item, query) : null
   return label ? <Badge tone={label.tone} title={label.title}>{label.text}</Badge> : null
+}
+
+/** The plates read with look-alike characters of the searched one (I/1, B/8...); a click searches it. */
+function SimilarChips({ plate, onPick }) {
+  const [more, setMore] = useState(false)
+  const clean = cleanPlate(plate)
+  const query = useQuery({
+    queryKey: ['similar', clean],
+    queryFn: () => similarPlates(clean),
+    enabled: clean.length >= 5,
+    staleTime: 30_000,
+    retry: false,
+  })
+  if (clean.length < 5 || !query.data) return null
+  const tiers = similarTiers(query.data.similar)
+  const near = [...tiers.same, ...tiers.one]
+  if (!near.length && !tiers.more.length) return null
+  const chip = (item) => (
+    <button
+      key={item.plate}
+      type="button"
+      onClick={() => onPick(item.plate)}
+      title={`${changesText(item.changes)} · ${formatNumber(item.reads)} lượt. Bấm để xem biển này.`}
+      className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-sm text-amber-900 hover:bg-amber-100"
+    >
+      <span className="font-mono font-semibold">{item.plate}</span>
+      <span>{changesBadge(item.changes)}</span>
+      <span className="text-amber-700">· {formatNumber(item.reads)} lượt</span>
+    </button>
+  )
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Biển gần giống">
+      <span className="text-sm text-slate-600">Biển gần giống (ký tự dễ nhầm):</span>
+      {near.map(chip)}
+      {more
+        ? tiers.more.map(chip)
+        : tiers.more.length > 0 && (
+          <button type="button" onClick={() => setMore(true)} className="text-sm text-slate-600 underline-offset-2 hover:underline">
+            +{formatNumber(tiers.more.length)} biển lệch 2 ký tự (ít chắc hơn)
+          </button>
+        )}
+    </div>
+  )
 }
 
 function WhenCell({ item }) {
@@ -112,7 +159,7 @@ export function ResultsPage() {
   }
 
   // The plate an approximate search looked for: its results say why they matched.
-  const fuzzyQuery = filters.search && filters.match === 'fuzzy' ? filters.search : ''
+  const fuzzyQuery = filters.search && (filters.match === 'fuzzy' || filters.match === 'similar') ? filters.search : ''
   const detail = selected && (
     <ResultDetail item={selected} onClose={() => setSelectedId(null)} onReviewed={afterReview} onOpenVideo={openVideo} compact={!wide} query={fuzzyQuery} quick={filters.queue} />
   )
@@ -130,10 +177,11 @@ export function ResultsPage() {
           <label htmlFor="results-plate" className="sr-only">Biển số</label>
           <PlateInput id="results-plate" ref={plateRef} value={plateDraft} onChange={setPlateDraft} placeholder="Tìm biển số  ( / )" />
         </div>
-        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: tìm cả biển máy đọc nhầm 1 ký tự, biển cũ ↔ Mercosul, và biển mà model đã cân nhắc như một cách đọc khác; khả năng cao xếp trước">
+        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: cả biển máy đọc nhầm 1 ký tự và biển model đã cân nhắc; khả năng cao xếp trước. Xấp xỉ: biển cần tìm và các biển chỉ khác 1–2 ký tự dễ nhầm (I/1, B/8, 6/8…), lệch ít xếp trước">
           <option value="contains">Chứa chuỗi</option>
           <option value="exact">Khớp chính xác</option>
           <option value="fuzzy">Gần đúng</option>
+          <option value="similar">Xấp xỉ (ký tự dễ nhầm)</option>
         </Select>
         <Select aria-label="Trạng thái duyệt" value={filters.status} onChange={(event) => update({ status: event.target.value })} className="w-auto">
           <option value="all">Mọi trạng thái duyệt</option>
@@ -165,6 +213,9 @@ export function ResultsPage() {
         />
       </Toolbar>
 
+      {filters.search && !filters.queue && (
+        <SimilarChips plate={filters.search} onPick={(plate) => { setPlateDraft(plate); update({ search: plate, match: 'exact' }) }} />
+      )}
       {filters.queue && (
         <Notice className="mb-4" title={`Duyệt nhanh: còn ${formatNumber(total)} biển tin cậy thấp chưa duyệt`}>
           Biển camera live có ảnh crop từ 50 px, độ tin cậy dưới ngưỡng, sắp từ tin cậy cao xuống thấp. Xem 5 ảnh rồi Xác nhận, Sửa hoặc đánh dấu Không đọc được; biển kế tiếp tự mở. Khi model có cách đọc khác, bấm phím 1–4 để chọn.

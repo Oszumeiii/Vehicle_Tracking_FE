@@ -5,6 +5,7 @@ import { Badge, Button, ConfidenceBadge, DetailList, EvidenceImage, IconButton, 
 import { REVIEW_STATUS } from '../../lib/labels'
 import { formatDateTime, formatNumber, formatRelative } from '../../lib/format'
 import { alternativeReadings, changedCharacters, matchLabel, modelReadings, percent } from '../../lib/plateMatch'
+import { changesBadge, changesText } from '../../lib/similar.js'
 import { downloadPlateImage } from '../../services/apiClient'
 import { reportService } from '../reports/services/reportService'
 import { ReviewPanel } from './ReviewPanel'
@@ -55,7 +56,9 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
   })
   const readings = modelReadings(detail.data)
   const alternatives = alternativeReadings(detail.data, item.plate)
-  const match = query ? matchLabel(item, query) : null
+  const match = item.matchChanges?.length
+    ? { text: changesBadge(item.matchChanges), title: `Khác biển đang tìm ở ký tự dễ nhầm: ${changesText(item.matchChanges)}`, tone: 'warning' }
+    : query ? matchLabel(item, query) : null
 
   return (
     <div className="flex flex-col gap-5">

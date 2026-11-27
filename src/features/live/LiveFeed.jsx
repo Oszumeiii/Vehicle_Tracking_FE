@@ -3,6 +3,7 @@ import { confidenceLabels, evidenceUrl, resultDetail, videoInfo, videoSrc } from
 import { MaterialIcon } from '../../components/common/MaterialIcon'
 import { CONFIDENCE_STATUS, describe } from '../../lib/labels'
 import { formatClock, formatNumber, formatRelative } from '../../lib/format'
+import { changesBadge, changesText } from '../../lib/similar.js'
 import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, ZoomPan, cx } from '../../ui'
 
 /** Crop thumbnail loaded with the Bearer token; the object URL is revoked on unmount. */
@@ -150,8 +151,11 @@ function TrackVideo({ track, onRecording }) {
   )
 }
 
-/** Keyframes still stored for one track (retention may keep only one), plus its video. */
-export function TrackEvidence({ track, onClose, onRecording }) {
+/**
+ * Keyframes still stored for one track (retention may keep only one), plus its video.
+ * onSearch(plate): look for the plate and the ones read with look-alike characters.
+ */
+export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
   const [frames, setFrames] = useState(null)
   const [zoomed, setZoomed] = useState(null)
   useEffect(() => {
@@ -179,6 +183,12 @@ export function TrackEvidence({ track, onClose, onRecording }) {
       description={`${formatClock(track.capturedFrom)} · ${confidenceLabels[track.status] || 'Chưa đánh giá độ tin cậy'}`}
     >
       <div className="flex flex-col gap-4">
+        {onSearch && track.text && zoomed === null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon="manage_search" onClick={() => { onClose(); onSearch(track.text) }}>Tìm biển gần giống</Button>
+            <span className="text-sm text-slate-500">Xem biển này và các biển chỉ khác ở ký tự dễ nhầm (I/1, B/8…).</span>
+          </div>
+        )}
         {zoomed !== null && frames?.[zoomed] ? (
           <FrameZoom frames={frames} index={zoomed} onIndex={setZoomed} onBack={() => setZoomed(null)} />
         ) : (
@@ -198,8 +208,12 @@ export function TrackEvidence({ track, onClose, onRecording }) {
   )
 }
 
-/** Plates read on the camera, newest first; watched or searched plates stand out. */
-export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording }) {
+/**
+ * Plates read on the camera, newest first; watched or searched plates stand out. matchOf(track):
+ * how a read matches the approximate search ({ changes }, see lib/similar.js), for its badge;
+ * onSearch(plate) searches a plate from its evidence.
+ */
+export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording, matchOf, onSearch }) {
   const [opened, setOpened] = useState(null)
   if (!tracks.length) return <EmptyState compact icon="plate" title={emptyText} action={emptyAction} />
   return (
@@ -208,6 +222,7 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
         {tracks.map((track) => {
           const highlighted = isHighlighted(track)
           const confidence = describe(CONFIDENCE_STATUS, track.status)
+          const match = matchOf?.(track)
           return (
             <li key={track.resultId}>
               <button
@@ -227,6 +242,7 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
                   {track.status && <Badge tone={confidence.tone} dot>{confidence.label}</Badge>}
                   {track.duplicate && <Badge>Trùng</Badge>}
                   {track.alerted && <Badge tone="warning"><MaterialIcon name="bell" className="text-[12px]" />Cảnh báo</Badge>}
+                  {match?.changes?.length > 0 && <Badge tone="warning" title={`Gần giống biển đang tìm: ${changesText(match.changes)}`}>{changesBadge(match.changes)}</Badge>}
                 </span>
                 {track.lastSeen && <span className="text-xs text-slate-500">Lần cuối {formatRelative(track.lastSeen)}</span>}
               </button>
@@ -234,7 +250,7 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
           )
         })}
       </ul>
-      {opened && <TrackEvidence onClose={() => setOpened(null)} onRecording={onRecording} track={opened} />}
+      {opened && <TrackEvidence onClose={() => setOpened(null)} onRecording={onRecording} onSearch={onSearch} track={opened} />}
     </>
   )
 }

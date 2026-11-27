@@ -68,7 +68,7 @@ export function Recording({ camera, at }) {
 }
 
 /** Sightings stored for the camera (plates grouped over a few minutes), optionally for one plate. */
-export function History({ camera, plate, isHighlighted, onRecording }) {
+export function History({ camera, plate, isHighlighted, onRecording, matchOf, onSearch }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -84,7 +84,7 @@ export function History({ camera, plate, isHighlighted, onRecording }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-slate-500">{plate ? <>Các lượt của biển <span className="font-mono">{plate}</span></> : 'Các lượt xe đã ghi nhận'}. Mỗi ô gộp các lần đọc cùng một biển trong vài phút.</p>
-      <LiveFeed emptyText={plate ? `Camera này chưa thấy biển ${plate}.` : 'Chưa có kết quả nào.'} isHighlighted={isHighlighted} onRecording={onRecording} tracks={rows} />
+      <LiveFeed emptyText={plate ? `Camera này chưa thấy biển ${plate}.` : 'Chưa có kết quả nào.'} isHighlighted={isHighlighted} matchOf={matchOf} onRecording={onRecording} onSearch={onSearch} tracks={rows} />
     </div>
   )
 }

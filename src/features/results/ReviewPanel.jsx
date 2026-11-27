@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Button, Field, PlateInput, Textarea, useToast } from '../../ui'
+import { Button, Field, PlateInput, Textarea, useShortcut, useToast } from '../../ui'
 import { cleanPlateInput } from '../../lib/plate'
+import { percent } from '../../lib/plateMatch'
 import { reportService } from '../reports/services/reportService'
 
 /**
  * Confirm / correct / mark unreadable / reject one result.
  * item: { rawId, plate, revision, reviewStatus }. onSaved({ action, text, revision }) after success;
  * onConflict() when someone else reviewed it first (caller reloads).
+ * alternatives: the model's other readings [{ text, probability }], each saved as a correction in
+ * one click; with `shortcuts` keys 1-4 pick them (quick review).
  */
-export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false }) {
+export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false, alternatives = [], shortcuts = false }) {
   const toast = useToast()
   const [editing, setEditing] = useState(autoFocusEdit || !item.plate)
   const [corrected, setCorrected] = useState(item.plate || '')
@@ -33,6 +36,14 @@ export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false }
       setSaving(null)
     }
   }
+
+  const pick = (reading) => review('correct', `Đã sửa biển số thành ${reading.text}.`, reading.text)
+  const key = (index) => () => (saving || !alternatives[index] ? false : pick(alternatives[index]))
+  const keys = shortcuts && !editing
+  useShortcut('1', key(0), keys && alternatives.length > 0)
+  useShortcut('2', key(1), keys && alternatives.length > 1)
+  useShortcut('3', key(2), keys && alternatives.length > 2)
+  useShortcut('4', key(3), keys && alternatives.length > 3)
 
   const submitCorrection = (event) => {
     event.preventDefault()
@@ -72,6 +83,26 @@ export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false }
         <Button icon="visibility_off" loading={saving === 'unreadable'} disabled={Boolean(saving)} onClick={() => review('unreadable', 'Đã đánh dấu không đọc được.')}>Không đọc được</Button>
         <Button variant="danger-ghost" icon="block" loading={saving === 'reject'} disabled={Boolean(saving)} onClick={() => review('reject', 'Đã loại bỏ kết quả.')}>Loại bỏ</Button>
       </div>
+      {alternatives.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm text-slate-600">Model cũng cân nhắc{shortcuts ? ' (phím 1–4)' : ''}; bấm để sửa thành:</p>
+          <div className="flex flex-wrap gap-2">
+            {alternatives.map((reading, index) => (
+              <Button
+                key={reading.text}
+                size="sm"
+                disabled={Boolean(saving)}
+                onClick={() => pick(reading)}
+                title={`Sửa biển số thành ${reading.text} (model cân nhắc ${percent(reading.probability)})`}
+              >
+                {shortcuts && <kbd className="mr-1 rounded border border-slate-300 px-1 text-xs text-slate-500">{index + 1}</kbd>}
+                <span className="font-mono">{reading.text}</span>
+                <span className="ml-1 text-slate-500 tabular">{percent(reading.probability)}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       {noteField}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </div>

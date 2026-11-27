@@ -8,6 +8,7 @@ import { ResultDetail } from '../features/results/ResultDetail'
 import { reportCsv } from '../lib/reportCsv'
 import { REVIEW_STATUS } from '../lib/labels'
 import { formatDateTime, formatNumber, formatRelative, truncateMiddle } from '../lib/format'
+import { matchLabel } from '../lib/plateMatch'
 import {
   Badge, Button, ConfidenceBadge, Drawer, EmptyState, ErrorState, EvidenceImage, Notice, Page, PlateBadge, PlateInput,
   SegmentedControl, Select, SkeletonList, StatusBadge, Table, Td, Th, Toolbar, Tr, useShortcut,
@@ -26,6 +27,12 @@ function SourceCell({ item }) {
       </p>
     </div>
   )
+}
+
+/** Why an approximate-search result matched (model alternative, often-confused character...). */
+function MatchBadge({ item, query }) {
+  const label = query ? matchLabel(item, query) : null
+  return label ? <Badge tone={label.tone} title={label.title}>{label.text}</Badge> : null
 }
 
 function WhenCell({ item }) {
@@ -104,8 +111,10 @@ export function ResultsPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  // The plate an approximate search looked for: its results say why they matched.
+  const fuzzyQuery = filters.search && filters.match === 'fuzzy' ? filters.search : ''
   const detail = selected && (
-    <ResultDetail item={selected} onClose={() => setSelectedId(null)} onReviewed={afterReview} onOpenVideo={openVideo} compact={!wide} />
+    <ResultDetail item={selected} onClose={() => setSelectedId(null)} onReviewed={afterReview} onOpenVideo={openVideo} compact={!wide} query={fuzzyQuery} quick={filters.queue} />
   )
   const grouped = filters.view === 'plates'
 
@@ -121,7 +130,7 @@ export function ResultsPage() {
           <label htmlFor="results-plate" className="sr-only">Biển số</label>
           <PlateInput id="results-plate" ref={plateRef} value={plateDraft} onChange={setPlateDraft} placeholder="Tìm biển số  ( / )" />
         </div>
-        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: tìm cả biển đọc nhầm 1–2 ký tự dễ lẫn (0/D, 8/B, 5/S, 1/I, 2/Z, 6/G)">
+        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: tìm cả biển máy đọc nhầm 1 ký tự, biển cũ ↔ Mercosul, và biển mà model đã cân nhắc như một cách đọc khác; khả năng cao xếp trước">
           <option value="contains">Chứa chuỗi</option>
           <option value="exact">Khớp chính xác</option>
           <option value="fuzzy">Gần đúng</option>
@@ -158,7 +167,7 @@ export function ResultsPage() {
 
       {filters.queue && (
         <Notice className="mb-4" title={`Duyệt nhanh: còn ${formatNumber(total)} biển tin cậy thấp chưa duyệt`}>
-          Biển camera live có ảnh crop từ 50 px, độ tin cậy dưới ngưỡng, sắp từ tin cậy cao xuống thấp. Xem 5 ảnh rồi Xác nhận, Sửa hoặc đánh dấu Không đọc được; biển kế tiếp tự mở.
+          Biển camera live có ảnh crop từ 50 px, độ tin cậy dưới ngưỡng, sắp từ tin cậy cao xuống thấp. Xem 5 ảnh rồi Xác nhận, Sửa hoặc đánh dấu Không đọc được; biển kế tiếp tự mở. Khi model có cách đọc khác, bấm phím 1–4 để chọn.
         </Notice>
       )}
       <div className="flex min-w-0 items-start gap-5">
@@ -194,7 +203,7 @@ export function ResultsPage() {
                     <Td>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <PlateBadge plate={item.plate} />
-                        {item.matchDistance ? <Badge tone="warning" title="Số ký tự khác so với biển đang tìm">lệch {item.matchDistance}</Badge> : null}
+                        <MatchBadge item={item} query={fuzzyQuery} />
                       </div>
                     </Td>
                     <Td className="max-w-[16rem]"><SourceCell item={item} /></Td>
@@ -213,7 +222,7 @@ export function ResultsPage() {
                   <button type="button" onClick={() => setSelectedId(item.rawId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
                     <EvidenceImage src={item.croppedPlateImage} alt="" ratio="3 / 1" className="w-20 shrink-0" label="" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5"><PlateBadge plate={item.plate} size="sm" /><StatusBadge map={REVIEW_STATUS} value={item.reviewStatus} /></div>
+                      <div className="flex flex-wrap items-center gap-1.5"><PlateBadge plate={item.plate} size="sm" /><StatusBadge map={REVIEW_STATUS} value={item.reviewStatus} /><MatchBadge item={item} query={fuzzyQuery} /></div>
                       <p className="mt-1 truncate text-sm text-slate-500">{truncateMiddle(item.videoSource, 28)} · {item.capturedAt ? formatRelative(item.capturedAt) : item.videoTimeFormatted}</p>
                     </div>
                   </button>

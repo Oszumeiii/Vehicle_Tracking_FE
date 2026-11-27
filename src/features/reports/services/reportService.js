@@ -15,6 +15,9 @@ export function mapResult(item) {
     rawId: item.id,
     origin: item.origin,
     matchDistance: item.match_distance ?? null,
+    // match=fuzzy: same | alternative | confusable | near, and the alternative's probability.
+    matchReason: item.match_reason ?? null,
+    matchProbability: item.match_probability ?? null,
     revision: item.revision || 0,
     jobId: item.job_id,
     mediaId: item.media_id,

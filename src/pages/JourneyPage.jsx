@@ -43,7 +43,7 @@ function CropThumb({ detectionId }) {
 
 function Stop({ point, index, flagged, selected, onOpen, query, timeZone }) {
   const place = point.camera.location
-  const match = point.match_distance ? matchText(query, point.plate, point.match_distance) : ''
+  const match = matchText(query, point.plate, point.match_distance, point.match_reason, point.match_probability)
   return (
     <button
       type="button"

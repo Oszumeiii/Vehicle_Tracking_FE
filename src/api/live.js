@@ -1,7 +1,7 @@
 import { ApiError, request } from './client.js'
 import { tokenUrl } from '../lib/http.js'
 import { CONFIDENCE_STATUS } from '../lib/labels.js'
-import { journeyPath } from '../lib/journey.js'
+import { cleanPlate, journeyPath } from '../lib/journey.js'
 import { cameraPipeline, defaultLivePipeline, pipelineSettings } from '../lib/pipelines.js'
 
 // YouTube Live cameras on Vehicle_Tracking_BE: cameras, sessions, watchlist and stored results.
@@ -136,6 +136,25 @@ export async function cameraResults(cameraId, { plate = '', sightings = false, l
   const query = new URLSearchParams({ stream_source_id: cameraId, limit: String(limit) })
   if (plate) query.set('plate', plate)
   if (sightings) query.set('group_by', 'sighting')
+  return request(`/api/v2/recognition-results?${query}`)
+}
+
+/**
+ * Approximate search: the plates read that differ from `plate` only in look-alike characters
+ * (I/1, B/8, 6/8...), grouped, with the spellings looked up. cameraId: one camera only.
+ */
+export async function similarPlates(plate, { cameraId, maxChanges } = {}) {
+  const query = new URLSearchParams()
+  if (cameraId) query.set('stream_source_id', cameraId)
+  if (maxChanges !== undefined) query.set('max_changes', String(maxChanges))
+  const tail = query.toString()
+  return request(`/api/v2/plates/${encodeURIComponent(cleanPlate(plate))}/similar${tail ? `?${tail}` : ''}`)
+}
+
+/** Sightings of one plate, newest first, on one camera or on every camera. */
+export async function plateSightings(plate, { cameraId, limit = 12 } = {}) {
+  const query = new URLSearchParams({ plate: cleanPlate(plate), match: 'exact', group_by: 'sighting', limit: String(limit) })
+  if (cameraId) query.set('stream_source_id', cameraId)
   return request(`/api/v2/recognition-results?${query}`)
 }
 

@@ -18,6 +18,8 @@ export function mapResult(item) {
     // match=fuzzy: same | alternative | confusable | near, and the alternative's probability.
     matchReason: item.match_reason ?? null,
     matchProbability: item.match_probability ?? null,
+    // match=similar: the look-alike characters the read changes ([{ index, from, to, kinds }]).
+    matchChanges: item.match_changes ?? null,
     revision: item.revision || 0,
     jobId: item.job_id,
     mediaId: item.media_id,
@@ -67,7 +69,8 @@ export const reportService = {
   },
 
   /**
-   * match: 'contains' (default), 'exact' or 'fuzzy' (look-alike misreads, nearest first).
+   * match: 'contains' (default), 'exact', 'fuzzy' (look-alike misreads, nearest first) or
+   * 'similar' (spellings with up to 2 look-alike characters, fewest changes first).
    * groupBy 'sighting' returns one row per vehicle sighting with sighting_count / first_seen / last_seen.
    */
   async getCasePage({ search = '', status = 'all', match = 'contains', origin = 'all', groupBy, queue = false, limit = 25, offset = 0, signal } = {}) {

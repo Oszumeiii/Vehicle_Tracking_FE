@@ -1,7 +1,7 @@
 /** Results screen filters <-> URL query. Unknown or default values are dropped so links stay short. */
 
 export const STATUSES = ['all', 'pending', 'confirmed', 'corrected', 'unreadable', 'rejected']
-const MATCHES = ['contains', 'exact', 'fuzzy']
+const MATCHES = ['contains', 'exact', 'fuzzy', 'similar']
 const ORIGINS = ['all', 'upload', 'live']
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback)
 

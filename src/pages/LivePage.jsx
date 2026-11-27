@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAlwaysOn, setCameraPipeline, startSession, stopSession, updateCamera } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
+import { matchOfRead } from '../lib/similar.js'
 import { traceEntry } from '../lib/pipelineText.js'
 import { autoRestartText } from '../lib/autoRestart.js'
 import { alertHeadline } from '../lib/watchlist.js'
@@ -15,6 +16,7 @@ import { AddCameraModal } from '../features/live/AddCameraModal'
 import LivePlayer from '../features/live/LivePlayer'
 import { LiveFeed } from '../features/live/LiveFeed'
 import { PipelineView } from '../features/live/PipelineView'
+import { SimilarResults } from '../features/live/SimilarResults'
 import { CameraSettings, History, Recording, WatchlistDrawer, fromResult } from '../features/live/CameraTabs'
 import {
   Badge, Button, EmptyState, ErrorState, Input, Menu, Notice, PlateInput, Select, SkeletonList, Stat, Tabs, cx, usePageTitle, useShortcut,
@@ -185,9 +187,24 @@ export function LivePage() {
 
   const camera = cameras.find((c) => c.id === selectedId) || null
   const target = normalizePlate(plate)
+  // The plate searched once typing pauses: the approximate-search panel and its summary.
+  const [searched, setSearched] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSearched(target), 400)
+    return () => clearTimeout(timer)
+  }, [target])
+  const [summary, setSummary] = useState(null)
+  const [refresh, setRefresh] = useState(0)
+  const summaryRef = useRef(null)
+  const refreshTimer = useRef(null)
+  const current = summary && summary.plate === target ? summary : null
+  useEffect(() => { summaryRef.current = current }, [current])
+  useEffect(() => () => clearTimeout(refreshTimer.current), [])
+  // Look-alike spellings of the search (I/1, B/8...) once its summary is in; until then one character off.
+  const matchOf = useCallback((track) => (current ? matchOfRead(track.text, current) : null), [current])
   const isHighlighted = useCallback(
-    (track) => track.alerted || Boolean(target && track.text && editDistance(normalizePlate(track.text), target) <= 1),
-    [target],
+    (track) => track.alerted || Boolean(target && track.text && (current ? matchOfRead(track.text, current) : editDistance(normalizePlate(track.text), target) <= 1)),
+    [target, current],
   )
   useShortcut('/', useCallback(() => plateRef.current?.focus(), []))
 
@@ -242,6 +259,11 @@ export function LivePage() {
           if (entry) setTraces((list) => [entry, ...list.filter((t) => t.id !== entry.id)].slice(0, TRACE_SIZE))
         } else if (type === 'track') {
           setTracks((list) => [fromEvent(data.payload), ...list.filter((t) => t.resultId !== data.payload.result_id)].slice(0, FEED_SIZE))
+          // A read of the searched plate or a look-alike: refresh the search a moment later.
+          if (summaryRef.current && matchOfRead(data.payload.text, summaryRef.current)) {
+            clearTimeout(refreshTimer.current)
+            refreshTimer.current = setTimeout(() => setRefresh((n) => n + 1), 1000)
+          }
           // The OCR'd track was stored: its log line now opens the evidence.
           setTraces((list) => list.map((t) => (t.kind === 'ocr' && t.sessionId === data.live_session_id && t.track === data.payload.track ? { ...t, resultId: data.payload.result_id } : t)))
         } else if (type === 'alert') {
@@ -297,7 +319,7 @@ export function LivePage() {
         <h1 className="text-xl font-semibold text-slate-900">Camera live</h1>
         <div className="order-last w-full sm:order-none sm:w-72">
           <label htmlFor="live-plate" className="sr-only">Biển số cần tìm</label>
-          <PlateInput id="live-plate" ref={plateRef} value={plate} onChange={setPlate} placeholder="Làm nổi biển số…  ( / )" title="Biển khớp hoặc lệch 1 ký tự được tô nổi trong danh sách" />
+          <PlateInput id="live-plate" ref={plateRef} value={plate} onChange={setPlate} placeholder="Tìm biển số…  ( / )" title="Tìm một biển và các biển chỉ khác ở ký tự dễ nhầm (I/1, B/8, 6/8…); các biển đó được tô nổi trong danh sách" />
         </div>
         <span className="flex-1" />
         <Button icon="bell" onClick={() => setWatching(true)}>Danh sách theo dõi{watchCount ? ` (${watchCount})` : ''}</Button>
@@ -366,6 +388,10 @@ export function LivePage() {
               <LivePlayer camera={camera} running={active} session={session} />
               <StatsRow session={session} />
 
+              {searched && (
+                <SimilarResults key={searched} plate={searched} cameraId={camera.id} refresh={refresh} onLoaded={setSummary} onSearch={setPlate} />
+              )}
+
               <div>
                 <Tabs label="Thông tin camera" tabs={tabs} value={currentTab} onChange={setTab} className="mb-4" />
                 {currentTab === 'feed' && (
@@ -373,11 +399,13 @@ export function LivePage() {
                     emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'}
                     emptyAction={!active && <Button variant="primary" icon="play_arrow" loading={busy} onClick={start}>Bật phiên</Button>}
                     isHighlighted={isHighlighted}
+                    matchOf={matchOf}
                     onRecording={hasRecording ? openRecording : undefined}
+                    onSearch={setPlate}
                     tracks={tracks}
                   />
                 )}
-                {currentTab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} onRecording={hasRecording ? openRecording : undefined} plate={target} />}
+                {currentTab === 'history' && <History camera={camera} isHighlighted={isHighlighted} key={`${camera.id}-${target}`} matchOf={matchOf} onRecording={hasRecording ? openRecording : undefined} onSearch={setPlate} plate={target} />}
                 {currentTab === 'recording' && <Recording at={recordingAt} camera={camera} key={`${camera.id}-${recordingAt || ''}`} />}
                 {currentTab === 'pipeline' && <PipelineView active={active} session={session} traces={traces} />}
                 {currentTab === 'settings' && <CameraSettings camera={camera} cameras={cameras} active={active} session={session} pipelines={pipelines} key={camera.id} onSaved={replaceCamera} onDeleted={() => { selectCamera(null); load() }} />}

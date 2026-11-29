@@ -131,12 +131,19 @@ export const updateWatch = (id, changes) => request(`/api/v2/watchlist/${id}`, {
 
 export const removeWatch = (id) => request(`/api/v2/watchlist/${id}`, { method: 'DELETE' })
 
-/** Stored live results of a camera, newest first; grouped by vehicle sighting when asked. */
-export async function cameraResults(cameraId, { plate = '', sightings = false, limit = 30 } = {}) {
+/** Stored live results of a camera, newest first; grouped by vehicle sighting when asked; `session` keeps one session's. */
+export async function cameraResults(cameraId, { plate = '', sightings = false, limit = 30, session = '' } = {}) {
   const query = new URLSearchParams({ stream_source_id: cameraId, limit: String(limit) })
   if (plate) query.set('plate', plate)
   if (sightings) query.set('group_by', 'sighting')
+  if (session) query.set('live_session_id', session)
   return request(`/api/v2/recognition-results?${query}`)
+}
+
+/** The camera's most recent session, running or finished; null before its first. */
+export async function latestSession(cameraId) {
+  const page = await request(`/api/v2/live-sessions?${new URLSearchParams({ stream_source_id: cameraId, limit: '1' })}`)
+  return page.items[0] || null
 }
 
 /**

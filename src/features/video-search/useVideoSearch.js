@@ -6,7 +6,9 @@ import { http, tokenUrl } from '../../lib/http'
 import { describe, MACHINE_STATUS } from '../../lib/labels'
 import { cleanPlateInput } from '../../lib/plate'
 import { readDisplaySettings } from '../../lib/displaySettings'
-import { firstChoice, foundMessage, fuzzyChoice, isSearchable, loadAllPages, matchFor, nextToAutoplay, rankSegments } from '../../lib/videoSearch'
+import { firstChoice, foundMessage, isSearchable, loadAllPages, matchFor, nextToAutoplay, rankSegments, withLookalike } from '../../lib/videoSearch'
+import { changesText, prepareSummary } from '../../lib/similar.js'
+import { similarPlates } from '../../api/live.js'
 
 const METHODS = { joint_multiframe: 'Đọc ghép nhiều khung hình', single_image: 'Đọc một ảnh' }
 
@@ -78,6 +80,8 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   const generation = useRef(0)
   // The plate the list is ranked against ('' when not searching).
   const rankedQuery = useRef('')
+  // The searched plate's other readings (lib/similar.js), to keep marking results after a review.
+  const rankedSummary = useRef(null)
   // True while the user goes through the list; false when a search or a link opened one plate.
   const browsing = useRef(true)
   // The appearance whose end has been handled, so pressing play there does not pause it again.
@@ -154,6 +158,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
       const found = items.map((item) => toSegment(item, query))
       const ranked = query ? rankSegments(found) : found
       rankedQuery.current = query
+      rankedSummary.current = null
       setSegments(ranked)
       setPhase(ranked.length ? 'ready' : 'empty')
       const index = focusId ? ranked.findIndex((segment) => segment.rawId === focusId) : -1
@@ -260,42 +265,39 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
   }, [follow, loadJob, reset, setVideo, takeOver])
 
   /**
-   * Plate search. An exact match in the open video wins, then an exact match in another analysed
-   * video, a near match here, a plate containing the query elsewhere, and last an approximate match
-   * (look-alike characters folded). The plate found plays on its own and a toast says how it matched.
+   * Plate search. An exact match in the open video wins, then another reading of the plate in the
+   * open video (a character the OCR models confuse most), an exact match in another analysed video,
+   * a near match here, and a plate containing the query elsewhere. Approximate matches are looked
+   * for in the open video only. The plate found plays on its own and a toast says how it matched.
    */
   const search = useCallback(async () => {
     const plate = cleanPlateInput(targetPlate)
     if (!plate) { toast.info('Nhập biển số cần tìm.'); return }
     setScanning(true)
     try {
-      const ranked = rankSegments(segments.map((segment) => ({ ...segment, ...matchFor(plate, segment.plate, segment.searchable) })))
+      // The plate's other readings, looked for in the open video only (null when it failed).
+      const summary = jobId && segments.length ? prepareSummary(await similarPlates(plate, { jobId }).catch(() => null)) : null
+      const ranked = rankSegments(segments.map((segment) => withLookalike({ ...segment, ...matchFor(plate, segment.plate, segment.searchable), changes: undefined }, summary)))
       rankedQuery.current = plate
+      rankedSummary.current = summary
       if (ranked.length) setSegments(ranked)
       // null when the search itself failed: then it is not reported as "not found".
       const uploads = (match) => http(`/recognition-results?plate=${encodeURIComponent(plate)}&match=${match}&origin=upload&limit=50`)
         .then((data) => data?.items || []).catch(() => null)
-      const contains = ranked[0]?.match === 'exact' ? [] : await uploads('contains')
-      let choice = firstChoice({ query: plate, ranked, jobId, uploads: contains })
-      let nearby = []
+      const contains = ranked[0]?.match === 'exact' || ranked[0]?.match === 'lookalike' ? [] : await uploads('contains')
+      const choice = firstChoice({ query: plate, ranked, jobId, uploads: contains })
       if (!choice) {
-        nearby = await uploads('fuzzy')
-        choice = fuzzyChoice({ ranked, jobId, nearby })
-      }
-      if (!choice) {
-        if (contains === null || nearby === null) toast.error('Không tìm được trong các video khác. Vui lòng thử lại.')
-        else toast.info(`Không thấy biển ${plate} trong các video đã phân tích, kể cả gần đúng.`)
+        if (contains === null) toast.error('Không tìm được trong các video khác. Vui lòng thử lại.')
+        else toast.info(`Không thấy biển ${plate} trong các video đã phân tích, kể cả cách đọc gần giống trong video này.`)
         return
       }
       const notify = choice.kind === 'exact' ? toast.success : toast.info
       if (choice.segment) {
-        // An approximate match found by the server (look-alikes folded) is marked as one here too.
-        const segment = choice.segment.match ? choice.segment : { ...choice.segment, match: 'near' }
-        if (segment !== choice.segment) setSegments(ranked.map((item) => (item.id === segment.id ? segment : item)))
+        const segment = choice.segment
         reveal(ranked.findIndex((item) => item.id === segment.id))
         select(segment, true, { browse: false })
         const count = choice.kind === 'exact' ? ranked.filter((item) => item.match === 'exact').length : 1
-        notify(foundMessage({ query: plate, kind: choice.kind, plate: segment.plate, seconds: segment.startSeconds, count }))
+        notify(foundMessage({ query: plate, kind: choice.kind, plate: segment.plate, seconds: segment.startSeconds, count, changes: segment.changes ? changesText(segment.changes) : '' }))
         return
       }
       const { item } = choice
@@ -316,7 +318,7 @@ export function useVideoSearch({ toast, initialSession, onSessionConsumed }) {
       if (segment.id !== segmentId) return segment
       const plate = action === 'correct' ? text : segment.plate
       const searchable = isSearchable(status)
-      return { ...segment, revision, reviewStatus: status, plate, searchable, ...matchFor(rankedQuery.current, plate, searchable) }
+      return withLookalike({ ...segment, revision, reviewStatus: status, plate, searchable, ...matchFor(rankedQuery.current, plate, searchable), changes: undefined }, rankedSummary.current)
     }))
   }, [])
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ACTIVE, cameraResults, latestSession, listCameras, listPipelines, sessionLabels, setAlwaysOn, setCameraPipeline, startSession, stopSession, updateCamera } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
-import { editDistance, normalizePlate } from '../lib/plate'
+import { cleanPlateInput, editDistance, normalizePlate } from '../lib/plate'
 import { matchOfRead } from '../lib/similar.js'
 import { traceEntry } from '../lib/pipelineText.js'
 import { autoRestartText } from '../lib/autoRestart.js'
@@ -190,7 +190,7 @@ export function LivePage() {
   useEffect(() => { soundRef.current = sound }, [sound])
 
   const camera = cameras.find((c) => c.id === selectedId) || null
-  const target = normalizePlate(plate)
+  const target = cleanPlateInput(plate)
   // The plate searched once typing pauses: the approximate-search panel and its summary.
   const [searched, setSearched] = useState('')
   useEffect(() => {
@@ -342,7 +342,7 @@ export function LivePage() {
         <h1 className="text-xl font-semibold text-slate-900">Camera live</h1>
         <div className="order-last w-full sm:order-none sm:w-72">
           <label htmlFor="live-plate" className="sr-only">Biển số cần tìm</label>
-          <PlateInput id="live-plate" ref={plateRef} value={plate} onChange={setPlate} placeholder="Tìm biển số…  ( / )" title="Tìm một biển và các biển chỉ khác ở ký tự dễ nhầm (I/1, B/8, 6/8…); các biển đó được tô nổi trong danh sách" />
+          <PlateInput id="live-plate" ref={plateRef} value={plate} onChange={(value) => setPlate(cleanPlateInput(value))} placeholder="Tìm biển số…" title="Tìm một biển trên camera này và các cách đọc khác của nó (ký tự model hay nhầm: 6/8, I/T, H/M…); các biển đó được tô nổi trong danh sách. Phím tắt: /" />
         </div>
         <span className="flex-1" />
         <Button icon="bell" onClick={() => setWatching(true)}>Danh sách theo dõi{watchCount ? ` (${watchCount})` : ''}</Button>
@@ -412,7 +412,7 @@ export function LivePage() {
               <StatsRow session={session} />
 
               {searched && (
-                <SimilarResults key={searched} plate={searched} cameraId={camera.id} refresh={refresh} onLoaded={setSummary} onSearch={setPlate} />
+                <SimilarResults key={searched} plate={searched} cameraId={camera.id} replay={isReplay(camera)} refresh={refresh} onLoaded={setSummary} onSearch={setPlate} />
               )}
 
               <div>
@@ -432,6 +432,7 @@ export function LivePage() {
                     onRecording={hasRecording ? openRecording : undefined}
                     onSearch={setPlate}
                     replay={isReplay(camera)}
+                    cameraId={camera.id}
                     tracks={tracks}
                   />
                 )}

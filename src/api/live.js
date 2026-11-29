@@ -147,13 +147,16 @@ export async function latestSession(cameraId) {
 }
 
 /**
- * Approximate search: the plates read that differ from `plate` only in look-alike characters
- * (I/1, B/8, 6/8...), grouped, with the spellings looked up. cameraId: one camera only.
+ * "Có thể đọc thành": the other ways `plate` could have been read (characters the OCR models
+ * confuse most) and which were read in a scope: cameraId (one camera) or jobId (one recognition
+ * of a video). resultId (a read of the plate) puts the model's own alternatives first and is not
+ * logged as a search.
  */
-export async function similarPlates(plate, { cameraId, maxChanges } = {}) {
+export async function similarPlates(plate, { cameraId, jobId, resultId } = {}) {
   const query = new URLSearchParams()
   if (cameraId) query.set('stream_source_id', cameraId)
-  if (maxChanges !== undefined) query.set('max_changes', String(maxChanges))
+  if (jobId) query.set('job_id', jobId)
+  if (resultId) query.set('result_id', resultId)
   const tail = query.toString()
   return request(`/api/v2/plates/${encodeURIComponent(cleanPlate(plate))}/similar${tail ? `?${tail}` : ''}`)
 }

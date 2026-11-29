@@ -3,7 +3,9 @@ import { confidenceLabels, evidenceUrl, resultDetail, videoInfo, videoSrc } from
 import { MaterialIcon } from '../../components/common/MaterialIcon'
 import { CONFIDENCE_STATUS, describe } from '../../lib/labels'
 import { formatClock, formatNumber, formatRelative, formatTimecode } from '../../lib/format'
-import { changesBadge, changesText } from '../../lib/similar.js'
+import { changesBadge, changesText, seenText } from '../../lib/similar.js'
+import { ReadingList } from './Readings'
+import { useReadings } from './useReadings'
 import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, ZoomPan, cx } from '../../ui'
 
 /**
@@ -161,10 +163,41 @@ function TrackVideo({ track, onRecording }) {
 }
 
 /**
- * Keyframes still stored for one track (retention may keep only one), plus its video.
- * onSearch(plate): look for the plate and the ones read with look-alike characters.
+ * The other ways a read's plate could have been read: the model's own alternatives for this read,
+ * then one character the models confuse most; each said seen or not on this camera, with "Tìm".
  */
-export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
+function TrackReadings({ track, cameraId, onPick }) {
+  const { data, error, short } = useReadings(track.text, { cameraId, resultId: track.resultId })
+  if (short || error) return null
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm font-medium text-slate-700">Có thể đọc thành <span className="font-normal text-slate-500">· model cân nhắc hoặc ký tự model hay nhầm</span></p>
+      {!data ? (
+        <p className="flex items-center gap-2 text-sm text-slate-500"><Spinner size="sm" />Đang tải…</p>
+      ) : data.variants.length === 0 ? (
+        <p className="text-sm text-slate-500">Biển này không có ký tự nào model hay nhầm.</p>
+      ) : (
+        <ReadingList
+          variants={data.variants}
+          aside={(variant) => (
+            <>
+              <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
+                {variant.reads ? `Đã thấy ${seenText(variant, { video: track.replay })}` : 'chưa thấy trên camera này'}
+              </span>
+              {onPick && <Button size="sm" variant="ghost" icon="search" onClick={() => onPick(variant.plate)}>Tìm</Button>}
+            </>
+          )}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Keyframes still stored for one track (retention may keep only one), plus its video and the
+ * other ways its plate could have been read. onSearch(plate): search a plate on this camera.
+ */
+export function TrackEvidence({ track, cameraId, onClose, onRecording, onSearch }) {
   const [frames, setFrames] = useState(null)
   const [zoomed, setZoomed] = useState(null)
   useEffect(() => {
@@ -192,10 +225,15 @@ export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
       description={`${whenSeen(track, track.replay)}${track.replay && Number.isFinite(track.videoSeconds) ? ` (giờ ghi hình ${formatClock(track.capturedFrom)})` : ''} · ${confidenceLabels[track.status] || 'Chưa đánh giá độ tin cậy'}`}
     >
       <div className="flex flex-col gap-4">
-        {onSearch && track.text && zoomed === null && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button icon="manage_search" onClick={() => { onClose(); onSearch(track.text) }}>Tìm biển gần giống</Button>
-            <span className="text-sm text-slate-500">Xem biển này và các biển chỉ khác ở ký tự dễ nhầm (I/1, B/8…).</span>
+        {track.text && zoomed === null && (
+          <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
+            {onSearch && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button icon="manage_search" onClick={() => { onClose(); onSearch(track.text) }}>Tìm biển này</Button>
+                <span className="text-sm text-slate-500">Xem biển này trên camera và các cách đọc khác của nó.</span>
+              </div>
+            )}
+            <TrackReadings track={track} cameraId={cameraId} onPick={onSearch && ((plate) => { onClose(); onSearch(plate) })} />
           </div>
         )}
         {zoomed !== null && frames?.[zoomed] ? (
@@ -222,7 +260,7 @@ export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
  * how a read matches the approximate search ({ changes }, see lib/similar.js), for its badge;
  * onSearch(plate) searches a plate from its evidence.
  */
-export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording, matchOf, onSearch, replay = false }) {
+export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording, matchOf, onSearch, replay = false, cameraId }) {
   const [opened, setOpened] = useState(null)
   if (!tracks.length) return <EmptyState compact icon="plate" title={emptyText} action={emptyAction} />
   return (
@@ -261,7 +299,7 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
           )
         })}
       </ul>
-      {opened && <TrackEvidence onClose={() => setOpened(null)} onRecording={onRecording} onSearch={onSearch} track={opened} />}
+      {opened && <TrackEvidence cameraId={cameraId} onClose={() => setOpened(null)} onRecording={onRecording} onSearch={onSearch} track={opened} />}
     </>
   )
 }

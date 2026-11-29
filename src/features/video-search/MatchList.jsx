@@ -2,11 +2,46 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { REVIEW_STATUS } from '../../lib/labels'
 import { formatTimecode } from '../../lib/format'
+import { changesBadge, changesText, plateTwin } from '../../lib/similar.js'
+import { ReadingList } from '../live/Readings'
+import { useReadings } from '../live/useReadings'
 import { downloadPlateImage } from '../../services/apiClient'
 import { Badge, Button, ConfidenceBadge, DetailList, EmptyState, EvidenceImage, Menu, PlateBadge, Select, StatusBadge, cx } from '../../ui'
 
+/**
+ * The other ways the selected plate could have been read (the model's alternatives for this read,
+ * then one character the models confuse most), each said found in this video, with a jump to it,
+ * or not. allSegments: every result of the video.
+ */
+function SegmentReadings({ segment, jobId, allSegments, onSelect }) {
+  const { data, error, short } = useReadings(segment.plate, { jobId, resultId: segment.rawId })
+  if (short || error || (data && !data.variants.length)) return null
+  const inVideo = (plate) => allSegments.find((item) => item.searchable && (item.plate === plate || plateTwin(item.plate) === plate))
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm font-medium text-slate-700">Có thể đọc thành <span className="font-normal text-slate-500">· ký tự model hay nhầm</span></p>
+      {!data ? (
+        <p className="text-sm text-slate-500">Đang tải các cách đọc khác…</p>
+      ) : (
+        <ReadingList
+          variants={data.variants}
+          limit={4}
+          aside={(variant) => {
+            const found = inVideo(variant.plate)
+            return found ? (
+              <button type="button" onClick={() => onSelect(found)} className="rounded-md px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-50">
+                có trong video lúc <span className="font-mono">{formatTimecode(found.startSeconds, { tenths: false })}</span>
+              </button>
+            ) : <span className="text-slate-500">không có trong video này</span>
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 /** Plates found in the video, best match first. The selected one shows its details and actions. */
-export function MatchList({ segments, total, activeId, onSelect, onReview, topK, onTopKChange, searched }) {
+export function MatchList({ segments, allSegments = segments, jobId, total, activeId, onSelect, onReview, topK, onTopKChange, searched }) {
   const navigate = useNavigate()
   const listRef = useRef(null)
   useEffect(() => {
@@ -40,6 +75,7 @@ export function MatchList({ segments, total, activeId, onSelect, onReview, topK,
                     <span className="flex flex-wrap items-center gap-1.5">
                       <PlateBadge plate={segment.plate} size="sm" />
                       {searched && segment.match === 'exact' && <Badge tone="success">Khớp</Badge>}
+                      {searched && segment.match === 'lookalike' && <Badge tone="warning" title={`Khác biển đang tìm ở ký tự model hay nhầm: ${changesText(segment.changes)}`}>{changesBadge(segment.changes)}</Badge>}
                       {searched && segment.match === 'near' && <Badge tone="warning">Gần khớp {segment.similarity}%</Badge>}
                     </span>
                     <span className="mt-1 flex items-center gap-2 text-sm text-slate-500">
@@ -60,6 +96,7 @@ export function MatchList({ segments, total, activeId, onSelect, onReview, topK,
                         ['Phương pháp', segment.method],
                       ]}
                     />
+                    <SegmentReadings segment={segment} jobId={jobId} allSegments={allSegments} onSelect={onSelect} />
                     <div className="flex flex-wrap items-center gap-2">
                       <Button size="sm" variant="primary" icon="fact_check" onClick={() => onReview(segment)}>Duyệt</Button>
                       <Button size="sm" icon="download" disabled={!segment.cropImage} onClick={() => downloadPlateImage(segment.cropImage, segment.plate)}>Tải ảnh biển số</Button>

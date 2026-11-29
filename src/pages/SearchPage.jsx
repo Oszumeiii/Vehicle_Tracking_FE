@@ -135,6 +135,8 @@ export function SearchPage({ initialSession, onSessionConsumed }) {
         {hasVideo && !busy && (s.phase === 'ready' || s.phase === 'empty') && (
           <MatchList
             segments={s.shown}
+            allSegments={s.segments}
+            jobId={s.jobId}
             total={s.segments.length}
             activeId={s.active?.id}
             onSelect={(segment) => { setView('video'); s.select(segment) }}

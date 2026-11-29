@@ -5,7 +5,9 @@ import { Badge, Button, ConfidenceBadge, DetailList, EvidenceImage, IconButton, 
 import { REVIEW_STATUS } from '../../lib/labels'
 import { formatDateTime, formatNumber, formatRelative } from '../../lib/format'
 import { alternativeReadings, changedCharacters, matchLabel, modelReadings, percent } from '../../lib/plateMatch'
-import { changesBadge, changesText } from '../../lib/similar.js'
+import { changesBadge, changesText, seenText } from '../../lib/similar.js'
+import { ReadingList } from '../live/Readings'
+import { useReadings } from '../live/useReadings'
 import { downloadPlateImage } from '../../services/apiClient'
 import { reportService } from '../reports/services/reportService'
 import { ReviewPanel } from './ReviewPanel'
@@ -56,6 +58,11 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
   })
   const readings = modelReadings(detail.data)
   const alternatives = alternativeReadings(detail.data, item.plate)
+  // One character the models confuse most, seen or not in the same camera or video (the model's
+  // own readings are under "Model cân nhắc").
+  const live = item.origin === 'live'
+  const others = useReadings(item.plate, live ? { cameraId: item.streamSourceId, resultId: item.rawId } : { jobId: item.jobId, resultId: item.rawId })
+  const lookalikes = (others.data?.variants || []).filter((variant) => variant.source === 'lookalike')
   const match = item.matchChanges?.length
     ? { text: changesBadge(item.matchChanges), title: `Khác biển đang tìm ở ký tự dễ nhầm: ${changesText(item.matchChanges)}`, tone: 'warning' }
     : query ? matchLabel(item, query) : null
@@ -115,6 +122,11 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           ['Độ tin cậy', item.confidenceStatus ? <ConfidenceBadge key="c" status={item.confidenceStatus} confidence={item.confidence ?? undefined} /> : null],
           match ? ['Độ khớp', <Badge key="d" tone={match.tone} title={match.title}>{match.text}</Badge>] : null,
           readings.length > 1 ? ['Model cân nhắc', <ModelReadings key="r" readings={readings} />] : null,
+          lookalikes.length ? ['Ký tự dễ nhầm', <ReadingList key="l" variants={lookalikes} limit={4} aside={(variant) => (
+            <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
+              {variant.reads ? `Đã thấy ${seenText(variant, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
+            </span>
+          )} />] : null,
           ['Nguồn', item.origin === 'live' ? 'Camera live' : 'Video tải lên'],
           item.origin !== 'live' ? ['Mốc trong video', <span key="t" className="font-mono">{item.videoTimeFormatted}</span>] : null,
           ['Ghi nhận lúc', item.capturedAt ? `${formatDateTime(item.capturedAt, { seconds: true })} · ${formatRelative(item.capturedAt)}` : null],

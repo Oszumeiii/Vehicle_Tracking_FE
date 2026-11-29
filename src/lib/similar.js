@@ -1,75 +1,80 @@
 import { cleanPlate } from './journey.js'
+import { formatClock, formatNumber, formatTimecode } from './format.js'
 
 /**
- * Approximate search by look-alike characters (GET /plates/{plate}/similar, match=similar):
- * texts and checks for the plates that differ from the searched one only in characters a
- * reader confuses (I/1, B/8, 6/8...).
+ * "Có thể đọc thành" (GET /plates/{plate}/similar): the other ways a plate could have been read —
+ * the readings the model weighed for a read, then the plate with one character replaced by the one
+ * the OCR models confuse most (6/8, I/T, H/M...) — and which of them were read in the camera or
+ * video being looked at. Changes are { index, from, to, rank, mercosul }.
  */
 
-const WHY = { shape: 'giống hình', ocr: 'model hay nhầm' }
+/** One changed character, "M→H"; the other Brazilian format of the same plate, "biển cũ ↔ Mercosul". */
+export const changeText = (change) => (change.mercosul ? 'biển cũ ↔ Mercosul' : `${change.from}→${change.to}`)
 
-/** Why two characters are confused: "giống hình", "model hay nhầm" or both. */
-export const kindsText = (kinds = []) => kinds.filter((kind) => WHY[kind]).map((kind) => WHY[kind]).join(', ')
-
-/** One changed character, "I→1 (giống hình)"; the Mercosul fifth character, "biển cũ ↔ Mercosul". */
-export function changeText(change) {
-  if (change.kinds?.includes('mercosul')) return 'biển cũ ↔ Mercosul'
-  const why = kindsText(change.kinds)
-  return `${change.from}→${change.to}${why ? ` (${why})` : ''}`
-}
-
-/** Every change of a plate, for a line of text. */
+/** Every change of a reading, for a line of text. */
 export const changesText = (changes = []) => changes.map(changeText).join(', ')
 
-/** Short form for a badge: "≈ I→1", "≈ B→8, I→1"; the same vehicle's other format: "cùng xe (Mercosul)". */
+/** Short form for a badge: "≈ M→H"; only the other format of the plate: "cùng xe (Mercosul)". */
 export function changesBadge(changes = []) {
-  const real = changes.filter((change) => !change.kinds?.includes('mercosul'))
-  if (real.length) return `≈ ${real.map((change) => `${change.from}→${change.to}`).join(', ')}`
+  const real = changes.filter((change) => !change.mercosul)
+  if (real.length) return `≈ ${real.map(changeText).join(', ')}`
   return changes.length ? 'cùng xe (Mercosul)' : ''
 }
 
-/** The summary's other plates by how many characters they change: the same vehicle, one, more. */
-export function similarTiers(similar = []) {
-  return {
-    same: similar.filter((item) => item.changed === 0),
-    one: similar.filter((item) => item.changed === 1),
-    more: similar.filter((item) => item.changed >= 2),
-  }
+/** Places of the characters a reading changes (to highlight them). */
+export const changedPlaces = (changes = []) => new Set(changes.filter((change) => !change.mercosul).map((change) => change.index))
+
+/** What a reading changes, said briefly: "model cân nhắc 46%" for the model's own, else "M→H". */
+export function readingNote(variant) {
+  if (variant.source === 'model') return `model cân nhắc ${Math.round(Number(variant.probability) * 100)}%`
+  return changesText(variant.changes)
 }
 
-/** Places of the characters a plate changes (to highlight them). */
-export const changedPlaces = (changes = []) => new Set(changes.map((change) => change.index))
+/**
+ * Where a plate was seen in the scope: "2 lượt · 19:02:28", or the position in the video for a
+ * replayed or uploaded video ("2 lượt · video 1:23"); null when it was not seen.
+ */
+export function seenText(item, { video = false } = {}) {
+  if (!item?.reads) return null
+  const when = video && Number.isFinite(item.start_seconds)
+    ? `video ${formatTimecode(item.start_seconds, { tenths: false })}`
+    : item.last_seen ? formatClock(item.last_seen) : null
+  return [`${formatNumber(item.reads)} lượt`, when].filter(Boolean).join(' · ')
+}
 
-const value = (c) => (/[0-9]/.test(c) ? Number(c) : /[A-J]/.test(c) ? c.charCodeAt(0) - 65 : -1)
-const mercosulCharacters = (a, b) => /[0-9]/.test(a) !== /[0-9]/.test(b) && value(a) >= 0 && value(a) === value(b)
+/** The first `count` readings and the rest, shown on request. */
+export const splitReadings = (variants = [], count = 5) => ({ shown: variants.slice(0, count), rest: variants.slice(count) })
 
-/** A summary ready for checking reads as they arrive (its spellings and pairs as lookups). */
+/** A 7-character plate in its other Brazilian format (ABC1234 <-> ABC1C34), else null. */
+export function plateTwin(plate) {
+  if (!plate || plate.length !== 7) return null
+  const c = plate[4]
+  if (c >= '0' && c <= '9') return plate.slice(0, 4) + String.fromCharCode(c.charCodeAt(0) + 17) + plate.slice(5)
+  if (c >= 'A' && c <= 'J') return plate.slice(0, 4) + String.fromCharCode(c.charCodeAt(0) - 17) + plate.slice(5)
+  return null
+}
+
+/** A summary ready for checking reads as they arrive: every spelling and what tells it from the plate. */
 export function prepareSummary(summary) {
   if (!summary) return null
-  return {
-    ...summary,
-    spellingSet: new Set(summary.spellings || []),
-    pairKinds: new Map((summary.pairs || []).map((item) => [item.pair, item.kinds])),
+  const byText = new Map()
+  const add = (text, changes) => {
+    if (!byText.has(text)) byText.set(text, changes)
+    const twin = plateTwin(text)
+    if (twin && !byText.has(twin)) byText.set(twin, [...changes, { index: 4, from: text[4], to: twin[4], rank: null, mercosul: true }])
   }
+  add(summary.plate, [])
+  for (const variant of summary.variants || []) add(variant.plate, variant.changes || [])
+  return { ...summary, byText }
 }
 
 /**
  * How a newly read plate matches a prepared summary: { changes } ([] for the searched plate
- * itself), or null when it is none of the spellings looked up.
+ * itself), or null when it is none of its readings.
  */
 export function matchOfRead(text, summary) {
   const plate = cleanPlate(text)
-  if (!summary || !plate) return null
-  if (plate === summary.plate) return { changes: [] }
-  if (!summary.spellingSet?.has(plate) || plate.length !== summary.plate.length) return null
-  const changes = []
-  for (let index = 0; index < plate.length; index++) {
-    const from = summary.plate[index], to = plate[index]
-    if (from === to) continue
-    const kinds = index === 4 && plate.length === 7 && mercosulCharacters(from, to)
-      ? ['mercosul']
-      : summary.pairKinds?.get([from, to].sort().join('')) || []
-    changes.push({ index, from, to, kinds })
-  }
-  return { changes }
+  if (!summary?.byText || !plate) return null
+  const changes = summary.byText.get(plate)
+  return changes ? { changes } : null
 }

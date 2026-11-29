@@ -1,39 +1,48 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeText, changedPlaces, changesBadge, changesText, kindsText, matchOfRead, prepareSummary, similarTiers } from '../src/lib/similar.js'
+import { changeText, changedPlaces, changesBadge, changesText, matchOfRead, plateTwin, prepareSummary, readingNote, seenText, splitReadings } from '../src/lib/similar.js'
 
-const change = (index, from, to, kinds) => ({ index, from, to, kinds })
+const change = (index, from, to, extra = {}) => ({ index, from, to, rank: null, mercosul: false, ...extra })
 
-test('changed characters read as Vietnamese, with why they are confused', () => {
-  assert.equal(kindsText(['shape', 'ocr']), 'giống hình, model hay nhầm')
-  assert.equal(changeText(change(4, 'I', '1', ['shape'])), 'I→1 (giống hình)')
-  assert.equal(changeText(change(5, '6', '8', ['ocr'])), '6→8 (model hay nhầm)')
-  assert.equal(changeText(change(4, '2', 'C', ['mercosul'])), 'biển cũ ↔ Mercosul')
-  assert.equal(changesText([change(1, 'B', '8', ['shape']), change(4, 'I', '1', ['shape'])]), 'B→8 (giống hình), I→1 (giống hình)')
-  assert.equal(changesBadge([change(1, 'B', '8', ['shape']), change(4, 'I', '1', ['shape'])]), '≈ B→8, I→1')
-  assert.equal(changesBadge([change(4, '2', 'C', ['mercosul'])]), 'cùng xe (Mercosul)')
+test('changed characters, and why a reading is listed', () => {
+  assert.equal(changeText(change(0, 'M', 'H', { rank: 3 })), 'M→H')
+  assert.equal(changeText(change(4, 'B', '1', { mercosul: true })), 'biển cũ ↔ Mercosul')
+  assert.equal(changesText([change(0, 'M', 'H'), change(4, 'B', '1', { mercosul: true })]), 'M→H, biển cũ ↔ Mercosul')
+  assert.equal(changesBadge([change(0, 'M', 'H')]), '≈ M→H')
+  assert.equal(changesBadge([change(4, 'B', '1', { mercosul: true })]), 'cùng xe (Mercosul)')
   assert.equal(changesBadge([]), '')
-  assert.deepEqual([...changedPlaces([change(1, 'B', '8', ['shape']), change(4, 'I', '1', ['shape'])])], [1, 4])
+  assert.deepEqual([...changedPlaces([change(0, 'M', 'H'), change(4, 'B', '1', { mercosul: true })])], [0])
+  assert.equal(readingNote({ source: 'model', probability: 0.463, changes: [change(6, '3', '1', { rank: 11 })] }), 'model cân nhắc 46%')
+  assert.equal(readingNote({ source: 'lookalike', probability: null, changes: [change(0, 'M', 'H', { rank: 3 })] }), 'M→H')
 })
 
-test('the other plates split into the same vehicle, one changed character and more', () => {
-  const tiers = similarTiers([{ plate: 'A', changed: 0 }, { plate: 'B', changed: 1 }, { plate: 'C', changed: 2 }, { plate: 'D', changed: 1 }])
-  assert.deepEqual(tiers.same.map((item) => item.plate), ['A'])
-  assert.deepEqual(tiers.one.map((item) => item.plate), ['B', 'D'])
-  assert.deepEqual(tiers.more.map((item) => item.plate), ['C'])
+test('where a reading was seen, and the first five readings', () => {
+  assert.equal(seenText({ reads: 0 }), null)
+  assert.equal(seenText(null), null)
+  assert.match(seenText({ reads: 2, last_seen: '2026-11-21T12:02:28Z' }), /^2 lượt · \d\d:\d\d:\d\d$/)
+  assert.equal(seenText({ reads: 1, start_seconds: 83, last_seen: '2026-11-21T12:02:28Z' }, { video: true }), '1 lượt · video 01:23')
+  const { shown, rest } = splitReadings(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((plate) => ({ plate })))
+  assert.deepEqual([shown.length, rest.length], [5, 2])
 })
 
-test('reads arriving live are matched against the spellings looked up', () => {
+test('reads arriving live match the plate, its readings and their other Brazilian format', () => {
+  assert.equal(plateTwin('MIL3B15'), 'MIL3115')
+  assert.equal(plateTwin('MIL3115'), 'MIL3B15')
+  assert.equal(plateTwin('MIL3R15'), null)
+  assert.equal(plateTwin('ABC12'), null)
   const summary = prepareSummary({
-    plate: 'GKD4J31',
-    spellings: ['GKD4J31', 'GKD4931', 'GKD4J81', 'CKD4J81'],
-    pairs: [{ pair: '38', kinds: ['shape'] }, { pair: 'CG', kinds: ['shape'] }],
+    plate: 'MIL3B15',
+    variants: [
+      { plate: 'HIL3B15', source: 'lookalike', changes: [change(0, 'M', 'H', { rank: 3 })] },
+      { plate: 'MIL3D15', source: 'lookalike', changes: [change(4, 'B', 'D', { rank: 4 })] },
+    ],
   })
-  assert.deepEqual(matchOfRead('gkd-4j31', summary), { changes: [] })
-  assert.deepEqual(matchOfRead('GKD4J81', summary), { changes: [change(5, '3', '8', ['shape'])] })
-  assert.deepEqual(matchOfRead('GKD4931', summary), { changes: [change(4, 'J', '9', ['mercosul'])] })
-  assert.deepEqual(matchOfRead('CKD4J81', summary).changes.map((c) => `${c.from}>${c.to}`), ['G>C', '3>8'])
-  assert.equal(matchOfRead('GKD4J3X', summary), null)
+  assert.deepEqual(matchOfRead('mil-3b15', summary), { changes: [] })
+  assert.deepEqual(matchOfRead('MIL3115', summary).changes.map(changeText), ['biển cũ ↔ Mercosul'])
+  assert.deepEqual(matchOfRead('HIL3B15', summary).changes.map(changeText), ['M→H'])
+  assert.deepEqual(matchOfRead('HIL3115', summary).changes.map(changeText), ['M→H', 'biển cũ ↔ Mercosul'])
+  assert.deepEqual(matchOfRead('MIL3315', summary).changes.map(changeText), ['B→D', 'biển cũ ↔ Mercosul'])
+  assert.equal(matchOfRead('MIL3X15', summary), null)
   assert.equal(matchOfRead('', summary), null)
-  assert.equal(matchOfRead('GKD4J31', null), null)
+  assert.equal(matchOfRead('MIL3B15', null), null)
 })

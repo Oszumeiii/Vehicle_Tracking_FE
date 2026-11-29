@@ -1,5 +1,6 @@
 import { formatTimecode } from './format.js'
 import { plateSimilarity } from './plate.js'
+import { matchOfRead } from './similar.js'
 
 /** Results a reviewer threw out: their OCR text must never be offered as a match. */
 const NO_PLATE = new Set(['rejected', 'unreadable'])
@@ -11,8 +12,24 @@ export function matchFor(query, plate, searchable = true) {
   return { similarity, match: similarity === 100 ? 'exact' : similarity >= 80 ? 'near' : null }
 }
 
-/** Best match first, then in video order. */
-export const rankSegments = (segments) => [...segments].sort((a, b) => b.similarity - a.similarity || a.startSeconds - b.startSeconds)
+const ORDER = { exact: 0, lookalike: 1, near: 2 }
+
+/** Exact matches first, then the other readings of the plate, then near ones; then by similarity, in video order. */
+export const rankSegments = (segments) => [...segments].sort((a, b) =>
+  (ORDER[a.match] ?? 3) - (ORDER[b.match] ?? 3) || b.similarity - a.similarity || a.startSeconds - b.startSeconds)
+
+/**
+ * A result whose plate is one of the searched plate's other readings (summary: lib/similar.js
+ * prepareSummary, characters the OCR models confuse most): match 'lookalike' with its `changes`.
+ * The plate's other Brazilian format is the same vehicle: exact. Thrown-out results never match.
+ */
+export function withLookalike(segment, summary) {
+  if (!summary || !segment.searchable || segment.match === 'exact') return segment
+  const found = matchOfRead(segment.plate, summary)
+  if (!found) return segment
+  const misread = found.changes.some((change) => !change.mercosul)
+  return { ...segment, match: misread ? 'lookalike' : 'exact', changes: found.changes }
+}
 
 /**
  * Every page of a paged list ({ items, total }). Stops early, and says so, when a page comes back
@@ -33,12 +50,15 @@ export async function loadAllPages(fetchPage, pageSize = 200) {
 
 /**
  * Where a plate search should go, from the open video's ranked results and the uploads search
- * (match=contains). Order: an exact match here, an exact match in another video, a near match
- * here, a plate containing the query in another video. Null means: try the approximate search.
+ * (match=contains). Order: an exact match here, another reading of the plate here (a character
+ * the models confuse), an exact match in another video, a near match here, a plate containing the
+ * query in another video. Null: not found.
  */
 export function firstChoice({ query, ranked, jobId, uploads }) {
   const best = ranked[0]
   if (best?.match === 'exact') return { segment: best, kind: 'exact' }
+  const lookalike = ranked.find((segment) => segment.match === 'lookalike')
+  if (lookalike) return { segment: lookalike, kind: 'lookalike' }
   const elsewhere = (uploads || []).filter((item) => item.job_id && item.job_id !== jobId)
   const exact = elsewhere.find((item) => item.effective_text === query)
   if (exact) return { item: exact, kind: 'exact' }
@@ -47,26 +67,13 @@ export function firstChoice({ query, ranked, jobId, uploads }) {
   return null
 }
 
-/**
- * From the approximate search (match=fuzzy, which folds look-alike characters such as O/Q/D/0):
- * a result in the open video first, so the screen does not jump away, then another video.
- */
-export function fuzzyChoice({ ranked, jobId, nearby }) {
-  for (const item of nearby || []) {
-    if (item.job_id !== jobId) continue
-    const segment = ranked.find((candidate) => candidate.rawId === item.id)
-    if (segment) return { segment, kind: 'fuzzy' }
-  }
-  const item = (nearby || []).find((candidate) => candidate.job_id && candidate.job_id !== jobId)
-  return item ? { item, kind: 'fuzzy' } : null
-}
-
 /** The toast that tells how the plate was found. */
-export function foundMessage({ query, kind, plate, seconds, mediaName, count = 1 }) {
+export function foundMessage({ query, kind, plate, seconds, mediaName, count = 1, changes = '' }) {
   const at = `lúc ${formatTimecode(seconds)}`
   const where = mediaName ? ` trong "${mediaName}"` : ''
   if (kind === 'exact') return `Tìm thấy ${query}${where} ${at} (khớp chính xác${count > 1 ? `, ${count} lượt` : ''}).`
   if (kind === 'contains') return `Tìm thấy ${plate} (có chứa ${query})${where} ${at}.`
+  if (kind === 'lookalike') return `Không có biển khớp chính xác với ${query}. Gần giống (ký tự model hay nhầm): ${plate}${changes ? ` (${changes})` : ''}${where} ${at}.`
   return `Không có biển khớp chính xác với ${query}. Gần đúng nhất: ${plate}${where} ${at}.`
 }
 

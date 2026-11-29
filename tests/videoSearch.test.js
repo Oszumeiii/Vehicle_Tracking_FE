@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstChoice, foundMessage, fuzzyChoice, isSearchable, loadAllPages, matchFor, nextToAutoplay, rankSegments } from '../src/lib/videoSearch.js'
+import { firstChoice, foundMessage, isSearchable, loadAllPages, matchFor, nextToAutoplay, rankSegments, withLookalike } from '../src/lib/videoSearch.js'
+import { prepareSummary } from '../src/lib/similar.js'
 
 const OPEN_JOB = 'job-open'
 const OTHER_JOB = 'job-other'
@@ -86,16 +87,26 @@ test('search order: exact here, exact elsewhere, near here, containing elsewhere
   assert.equal(firstChoice({ query: 'TOB9E23', ranked: ranked('TOB9E23', ['TQB9E23']), jobId: OPEN_JOB, uploads: null }).kind, 'near')
 })
 
-test('an approximate match (O/Q/D read as each other) is found across videos when nothing else matched (R03)', () => {
-  const list = ranked('TOB9E23', ['IUZ7604', 'T0D9E23'])
-  // In the open video first, by the result id the server returned.
-  assert.deepEqual(fuzzyChoice({ ranked: list, jobId: OPEN_JOB, nearby: [{ id: 'x', job_id: OTHER_JOB }, { id: list.find((s) => s.plate === 'T0D9E23').id, job_id: OPEN_JOB }] }),
-    { segment: list.find((s) => s.plate === 'T0D9E23'), kind: 'fuzzy' })
-  // Else in another video.
-  const other = { id: 'q', job_id: OTHER_JOB, effective_text: 'TQB9E23' }
-  assert.deepEqual(fuzzyChoice({ ranked: ranked('TOB9E23', ['IUZ7604']), jobId: OPEN_JOB, nearby: [other] }), { item: other, kind: 'fuzzy' })
-  assert.equal(fuzzyChoice({ ranked: [], jobId: OPEN_JOB, nearby: [] }), null)
-  assert.equal(fuzzyChoice({ ranked: [], jobId: OPEN_JOB, nearby: null }), null)
+test('another reading of the plate (a character the models confuse) is found in the open video only', () => {
+  const summary = prepareSummary({
+    plate: 'HIL3B15',
+    variants: [{ plate: 'MIL3B15', source: 'lookalike', changes: [{ index: 0, from: 'H', to: 'M', rank: 3, mercosul: false }] }],
+  })
+  const marked = (plates, status) => rankSegments(plates.map((plate, index) => withLookalike(segment(`s${index}`, plate, index * 10, 'HIL3B15', status), summary)))
+  // Exact (the old/Mercosul plate counts), then the reading, then near ones, then the rest.
+  assert.deepEqual(marked(['ABC1234', 'HIL3B16', 'MIL3B15', 'HIL3115']).map((s) => [s.plate, s.match]), [
+    ['HIL3115', 'exact'],
+    ['MIL3B15', 'lookalike'],
+    ['HIL3B16', 'near'],
+    ['ABC1234', null],
+  ])
+  assert.deepEqual(marked(['MIL3B15'])[0].changes.map((c) => `${c.from}>${c.to}`), ['H>M'])
+  // No exact match here: the reading here comes before an exact match in another video.
+  const choice = firstChoice({ query: 'HIL3B15', ranked: marked(['ABC1234', 'MIL3B15']), jobId: OPEN_JOB, uploads: [{ id: 'e', job_id: OTHER_JOB, effective_text: 'HIL3B15' }] })
+  assert.deepEqual([choice.kind, choice.segment.plate], ['lookalike', 'MIL3B15'])
+  // Thrown-out results never match; without the readings nothing changes.
+  assert.equal(marked(['MIL3B15'], 'rejected')[0].match, null)
+  assert.equal(withLookalike(segment('n', 'MIL3B15', 0, 'HIL3B15'), null).match, 'near')
 })
 
 test('a plate opened by a search or a link is not followed by another plate (R02)', () => {
@@ -115,12 +126,12 @@ test('a plate opened by a search or a link is not followed by another plate (R02
   assert.equal(nextToAutoplay({ shown: plain, activeId: plain[0].id, autoplayNext: false, browsing: true, query: '' }), null)
 })
 
-test('the toast says whether the match is exact, containing or approximate', () => {
+test('the toast says whether the match is exact, containing, another reading or near', () => {
   assert.equal(foundMessage({ query: 'CUH7A74', kind: 'exact', plate: 'CUH7A74', seconds: 71.5 }), 'Tìm thấy CUH7A74 lúc 01:11.5 (khớp chính xác).')
   assert.equal(foundMessage({ query: 'CUH7A74', kind: 'exact', plate: 'CUH7A74', seconds: 5, count: 3 }), 'Tìm thấy CUH7A74 lúc 00:05.0 (khớp chính xác, 3 lượt).')
   assert.equal(foundMessage({ query: 'RDZ1J21', kind: 'exact', plate: 'RDZ1J21', seconds: 2584, mediaName: 'cam.mp4' }), 'Tìm thấy RDZ1J21 trong "cam.mp4" lúc 43:04.0 (khớp chính xác).')
   assert.equal(foundMessage({ query: '9E23', kind: 'contains', plate: 'TOB9E23', seconds: 1 }), 'Tìm thấy TOB9E23 (có chứa 9E23) lúc 00:01.0.')
-  assert.equal(foundMessage({ query: 'TOB9E23', kind: 'fuzzy', plate: 'TQB9E23', seconds: 1, mediaName: 'b.mp4' }),
-    'Không có biển khớp chính xác với TOB9E23. Gần đúng nhất: TQB9E23 trong "b.mp4" lúc 00:01.0.')
+  assert.equal(foundMessage({ query: 'HIL3B15', kind: 'lookalike', plate: 'MIL3B15', seconds: 1, changes: 'H→M' }),
+    'Không có biển khớp chính xác với HIL3B15. Gần giống (ký tự model hay nhầm): MIL3B15 (H→M) lúc 00:01.0.')
   assert.equal(foundMessage({ query: 'TOB9E23', kind: 'near', plate: 'TQB9E23', seconds: 1 }), 'Không có biển khớp chính xác với TOB9E23. Gần đúng nhất: TQB9E23 lúc 00:01.0.')
 })

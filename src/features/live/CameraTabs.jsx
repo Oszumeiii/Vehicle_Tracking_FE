@@ -86,7 +86,7 @@ export function History({ camera, plate, isHighlighted, onRecording, matchOf, on
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-slate-500">{plate ? <>Các lượt của biển <span className="font-mono">{plate}</span></> : 'Các lượt xe đã ghi nhận'}. Mỗi ô gộp các lần đọc cùng một biển trong vài phút.</p>
-      <LiveFeed emptyText={plate ? `Camera này chưa thấy biển ${plate}.` : 'Chưa có kết quả nào.'} isHighlighted={isHighlighted} matchOf={matchOf} onRecording={onRecording} onSearch={onSearch} tracks={rows} />
+      <LiveFeed emptyText={plate ? `Camera này chưa thấy biển ${plate}.` : 'Chưa có kết quả nào.'} isHighlighted={isHighlighted} matchOf={matchOf} onRecording={onRecording} onSearch={onSearch} cameraId={camera.id} tracks={rows} />
     </div>
   )
 }

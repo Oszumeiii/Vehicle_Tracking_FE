@@ -2,9 +2,18 @@ import { useEffect, useState } from 'react'
 import { confidenceLabels, evidenceUrl, resultDetail, videoInfo, videoSrc } from '../../api/live.js'
 import { MaterialIcon } from '../../components/common/MaterialIcon'
 import { CONFIDENCE_STATUS, describe } from '../../lib/labels'
-import { formatClock, formatNumber, formatRelative } from '../../lib/format'
+import { formatClock, formatNumber, formatRelative, formatTimecode } from '../../lib/format'
 import { changesBadge, changesText } from '../../lib/similar.js'
 import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, ZoomPan, cx } from '../../ui'
+
+/**
+ * When a read was seen. A replayed video shows the position in the video ("Video 1:59:56"):
+ * its clock is the video's recording time, which reads like the current time but is not.
+ */
+function whenSeen(track, replay) {
+  if (replay && Number.isFinite(track.videoSeconds)) return `Video ${formatTimecode(track.videoSeconds, { tenths: false })}`
+  return formatClock(track.capturedFrom)
+}
 
 /** Crop thumbnail loaded with the Bearer token; the object URL is revoked on unmount. */
 function Crop({ detectionId, resultId }) {
@@ -180,7 +189,7 @@ export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
       onClose={onClose}
       size={zoomed === null ? 'lg' : 'xl'}
       title={track.text ? `Biển ${track.text}` : 'Không đọc được biển số'}
-      description={`${formatClock(track.capturedFrom)} · ${confidenceLabels[track.status] || 'Chưa đánh giá độ tin cậy'}`}
+      description={`${whenSeen(track, track.replay)}${track.replay && Number.isFinite(track.videoSeconds) ? ` (giờ ghi hình ${formatClock(track.capturedFrom)})` : ''} · ${confidenceLabels[track.status] || 'Chưa đánh giá độ tin cậy'}`}
     >
       <div className="flex flex-col gap-4">
         {onSearch && track.text && zoomed === null && (
@@ -213,7 +222,7 @@ export function TrackEvidence({ track, onClose, onRecording, onSearch }) {
  * how a read matches the approximate search ({ changes }, see lib/similar.js), for its badge;
  * onSearch(plate) searches a plate from its evidence.
  */
-export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording, matchOf, onSearch }) {
+export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onRecording, matchOf, onSearch, replay = false }) {
   const [opened, setOpened] = useState(null)
   if (!tracks.length) return <EmptyState compact icon="plate" title={emptyText} action={emptyAction} />
   return (
@@ -227,7 +236,7 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
             <li key={track.resultId}>
               <button
                 type="button"
-                onClick={() => setOpened(track)}
+                onClick={() => setOpened({ ...track, replay })}
                 className={cx(
                   'flex w-full flex-col gap-2 rounded-lg border bg-white p-2.5 text-left transition-colors hover:border-slate-400',
                   highlighted ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-200',
@@ -236,7 +245,9 @@ export function LiveFeed({ tracks, isHighlighted, emptyText, emptyAction, onReco
                 <Crop detectionId={track.cropId} resultId={track.cropId ? null : track.resultId} />
                 <span className="flex items-center justify-between gap-2">
                   <PlateBadge plate={track.text} size="sm" />
-                  <span className="text-xs text-slate-500 tabular" title={formatClock(track.capturedFrom)}>{track.count ? `${formatNumber(track.count)} lượt` : formatClock(track.capturedFrom)}</span>
+                  <span className="text-xs text-slate-500 tabular" title={replay ? `Vị trí trong video · giờ ghi hình ${formatClock(track.capturedFrom)}` : formatClock(track.capturedFrom)}>{track.count ? `${formatNumber(track.count)} lượt` : replay && Number.isFinite(track.videoSeconds) ? (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap"><MaterialIcon name="film" className="text-[12px]" />{formatTimecode(track.videoSeconds, { tenths: false })}</span>
+                  ) : formatClock(track.capturedFrom)}</span>
                 </span>
                 <span className="flex flex-wrap gap-1">
                   {track.status && <Badge tone={confidence.tone} dot>{confidence.label}</Badge>}

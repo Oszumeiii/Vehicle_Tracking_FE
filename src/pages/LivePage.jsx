@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ACTIVE, cameraResults, listCameras, listPipelines, sessionLabels, setAlwaysOn, setCameraPipeline, startSession, stopSession, updateCamera } from '../api/live.js'
+import { ACTIVE, cameraResults, latestSession, listCameras, listPipelines, sessionLabels, setAlwaysOn, setCameraPipeline, startSession, stopSession, updateCamera } from '../api/live.js'
 import { followLiveEvents } from '../api/liveEvents.js'
 import { editDistance, normalizePlate } from '../lib/plate'
 import { matchOfRead } from '../lib/similar.js'
@@ -8,7 +8,7 @@ import { traceEntry } from '../lib/pipelineText.js'
 import { autoRestartText } from '../lib/autoRestart.js'
 import { alertHeadline } from '../lib/watchlist.js'
 import { cameraPipeline, findPipeline, isLivePipeline, modelLabel, pipelineOption } from '../lib/pipelines.js'
-import { formatClock, formatNumber } from '../lib/format'
+import { formatClock, formatDateTime, formatNumber } from '../lib/format'
 import { SESSION_ERRORS } from '../lib/labels'
 import { translateDetail } from '../lib/errorMessages'
 import { MaterialIcon } from '../components/common/MaterialIcon'
@@ -29,11 +29,13 @@ const SOURCE = { youtube: 'YouTube', rtsp: 'Camera IP', media: 'Phát lại vide
 const SESSION_TONE = { running: 'success', queued: 'warning', starting: 'warning', reconnecting: 'warning', stopping: 'warning', failed: 'danger', interrupted: 'danger' }
 const DOT = { success: 'bg-emerald-600', warning: 'bg-amber-500', danger: 'bg-red-600', neutral: 'bg-slate-300' }
 
-const fromEvent = (payload) => ({
+const fromEvent = (payload, sessionId) => ({
   resultId: payload.result_id,
   text: payload.text,
   status: payload.confidence_status,
   capturedFrom: payload.captured_from,
+  sessionId,
+  videoSeconds: payload.start_seconds ?? null,
   cropId: payload.detection_ids?.[2] ?? null,
   duplicate: Boolean(payload.duplicate_of_job_id),
   alerted: false,
@@ -166,6 +168,8 @@ export function LivePage() {
   const [selectedId, setSelectedId] = useState(null)
   const [session, setSession] = useState(null)
   const [tracks, setTracks] = useState([])
+  // The session whose plates the feed shows: the running one, else the camera's last.
+  const [feedSession, setFeedSession] = useState(null)
   const [traces, setTraces] = useState([])
   const [tab, setTab] = useState('feed')
   const [recordingAt, setRecordingAt] = useState(null)
@@ -214,6 +218,7 @@ export function LivePage() {
   const selectCamera = useCallback((next) => {
     setSelectedId(next?.id ?? null)
     setTracks([])
+    setFeedSession(null)
     setTraces([])
     setError('')
     setSession(next?.active_session || null)
@@ -242,23 +247,36 @@ export function LivePage() {
   const openRecording = (at) => { setRecordingAt(at); setTab('recording') }
   const replaceCamera = (updated) => setCameras((list) => list.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)))
 
-  // Recent stored plates first, then follow the camera's event stream.
+  // The last session's newest stored plates first (never a mix of sessions), then follow the event stream.
   useEffect(() => {
     if (!selectedId) return undefined
-    cameraResults(selectedId, { limit: 20 })
-      .then((page) => setTracks((current) => (current.length ? current : page.items.map(fromResult))))
+    let cancelled = false
+    latestSession(selectedId)
+      .then(async (last) => {
+        if (!last) return
+        const page = await cameraResults(selectedId, { limit: 20, session: last.id })
+        if (cancelled) return
+        setFeedSession((current) => current || last)
+        setTracks((current) => (current.length ? current : page.items.map(fromResult)))
+      })
       .catch(() => {})
-    return followLiveEvents({ stream_source_id: selectedId }, {
+    const stop = followLiveEvents({ stream_source_id: selectedId }, {
       onState: setStream,
       onEvent: ({ type, data }) => {
         if (type === 'session') {
           setSession(data)
+          // A new session starts with an empty feed; a finished one keeps its plates.
+          if (ACTIVE.includes(data.status)) setTracks((list) => list.filter((t) => t.sessionId === data.id))
+          setFeedSession((current) => (!current || current.id === data.id || ACTIVE.includes(data.status) ? data : current))
           setCameras((list) => list.map((c) => (c.id === data.stream_source_id ? { ...c, active_session: ACTIVE.includes(data.status) ? data : null } : c)))
         } else if (type === 'trace') {
           const entry = traceEntry(data)
           if (entry) setTraces((list) => [entry, ...list.filter((t) => t.id !== entry.id)].slice(0, TRACE_SIZE))
         } else if (type === 'track') {
-          setTracks((list) => [fromEvent(data.payload), ...list.filter((t) => t.resultId !== data.payload.result_id)].slice(0, FEED_SIZE))
+          setTracks((list) => [
+            fromEvent(data.payload, data.live_session_id),
+            ...list.filter((t) => t.sessionId === data.live_session_id && t.resultId !== data.payload.result_id),
+          ].slice(0, FEED_SIZE))
           // A read of the searched plate or a look-alike: refresh the search a moment later.
           if (summaryRef.current && matchOfRead(data.payload.text, summaryRef.current)) {
             clearTimeout(refreshTimer.current)
@@ -276,6 +294,7 @@ export function LivePage() {
         }
       },
     })
+    return () => { cancelled = true; stop() }
   }, [selectedId])
 
   const act = async (action) => {
@@ -300,7 +319,11 @@ export function LivePage() {
       target = await setCameraPipeline(camera, chosen.id)
       replaceCamera(target)
     }
-    setSession(await startSession(target))
+    const started = await startSession(target)
+    setSession(started)
+    // The previous session's plates leave the feed; it fills with the new session's.
+    setTracks([])
+    setFeedSession(started)
     setChoice(null)
   })
 
@@ -394,6 +417,12 @@ export function LivePage() {
 
               <div>
                 <Tabs label="Thông tin camera" tabs={tabs} value={currentTab} onChange={setTab} className="mb-4" />
+                {currentTab === 'feed' && !active && feedSession && tracks.length > 0 && (
+                  <Notice className="mb-3" title="Kết quả của phiên trước">
+                    {formatNumber(tracks.length)} biển gần nhất của phiên {feedSession.started_at ? `bắt đầu ${formatDateTime(feedSession.started_at)}` : 'trước'}
+                    {feedSession.finished_at ? `, kết thúc ${formatDateTime(feedSession.finished_at)}` : ''}. Bật phiên mới thì danh sách chỉ hiện biển của phiên mới.
+                  </Notice>
+                )}
                 {currentTab === 'feed' && (
                   <LiveFeed
                     emptyText={active ? 'Đang chờ biển số đầu tiên…' : 'Bật phiên để bắt đầu nhận diện.'}
@@ -402,6 +431,7 @@ export function LivePage() {
                     matchOf={matchOf}
                     onRecording={hasRecording ? openRecording : undefined}
                     onSearch={setPlate}
+                    replay={isReplay(camera)}
                     tracks={tracks}
                   />
                 )}

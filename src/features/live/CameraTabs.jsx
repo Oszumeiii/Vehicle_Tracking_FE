@@ -13,6 +13,8 @@ export const fromResult = (row) => ({
   text: row.effective_text || row.machine_text,
   status: row.confidence_status,
   capturedFrom: row.captured_from,
+  sessionId: row.live_session_id,
+  videoSeconds: row.start_seconds ?? null,
   cropId: null,
   duplicate: Boolean(row.duplicate_of_job_id),
   alerted: false,

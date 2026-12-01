@@ -171,7 +171,7 @@ function TrackReadings({ track, cameraId, onPick }) {
   if (short || error) return null
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm font-medium text-slate-700">Có thể đọc thành <span className="font-normal text-slate-500">· model cân nhắc hoặc ký tự model hay nhầm</span></p>
+      <p className="text-sm font-medium text-slate-700">Có thể đọc thành <span className="font-normal text-slate-500">· ký tự model hay nhầm</span></p>
       {!data ? (
         <p className="flex items-center gap-2 text-sm text-slate-500"><Spinner size="sm" />Đang tải…</p>
       ) : data.variants.length === 0 ? (

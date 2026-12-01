@@ -133,7 +133,7 @@ export function ResultsPage() {
           <label htmlFor="results-plate" className="sr-only">Biển số</label>
           <PlateInput id="results-plate" ref={plateRef} value={plateDraft} onChange={setPlateDraft} placeholder="Tìm biển số  ( / )" />
         </div>
-        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: cả biển máy đọc nhầm 1 ký tự và biển model đã cân nhắc; khả năng cao xếp trước. Xấp xỉ: biển cần tìm và các biển chỉ khác 1–2 ký tự dễ nhầm (I/1, B/8, 6/8…), lệch ít xếp trước">
+        <Select aria-label="Cách so khớp" value={filters.match} onChange={(event) => update({ match: event.target.value })} disabled={!filters.search} className="w-auto" title="Gần đúng: cả biển máy đọc nhầm 1 ký tự và biển model đã cân nhắc; khả năng cao xếp trước. Xấp xỉ: biển cần tìm và các cách đọc đổi 1 ký tự model hay nhầm (6/8, I/T, H/M…), biển cần tìm xếp trước">
           <option value="contains">Chứa chuỗi</option>
           <option value="exact">Khớp chính xác</option>
           <option value="fuzzy">Gần đúng</option>

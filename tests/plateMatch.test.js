@@ -48,8 +48,8 @@ test('approximate matches say why they matched; the searched plate itself says n
     tone: 'neutral',
   })
   const maybe = matchLabel(item('BAK9480', 'alternative', 3, 0.3), 'BAK5495')
-  assert.equal(maybe.text, 'model phân vân 30%')
-  assert.equal(maybe.title, 'Máy đọc ra BAK9480, nhưng model cũng cân nhắc BAK5495 (30%)')
+  assert.equal(maybe.text, 'model phân vân')
+  assert.equal(maybe.title, 'Máy đọc ra BAK9480, nhưng model cũng cân nhắc BAK5495')
   assert.equal(maybe.tone, 'info')
   assert.equal(matchLabel(item('BAK5498', 'confusable', 1), 'BAK5495').text, 'lệch 1: 5→8 (hay nhầm)')
   assert.equal(matchLabel(item('BAK5497', 'near', 1), 'BAK5495').text, 'lệch 1: 5→7')
@@ -59,7 +59,7 @@ test('approximate matches say why they matched; the searched plate itself says n
 })
 
 test('a journey point reached through a model alternative says so', () => {
-  assert.equal(matchText('BAK5495', 'BAK9480', 3, 'alternative', 0.3), 'model phân vân (30%)')
+  assert.equal(matchText('BAK5495', 'BAK9480', 3, 'alternative', 0.3), 'model phân vân')
   assert.equal(matchText('BAK5495', 'BAK5495', null, null, null), '')
   assert.equal(matchText('BAK5495', 'BAK5497', 1, 'near', null), 'khác 1 ký tự')
 })

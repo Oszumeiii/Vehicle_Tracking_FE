@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Button, Field, PlateInput, Textarea, useShortcut, useToast } from '../../ui'
 import { cleanPlateInput } from '../../lib/plate'
-import { percent } from '../../lib/plateMatch'
 import { reportService } from '../reports/services/reportService'
 
 /**
@@ -93,11 +92,10 @@ export function ReviewPanel({ item, onSaved, onConflict, autoFocusEdit = false, 
                 size="sm"
                 disabled={Boolean(saving)}
                 onClick={() => pick(reading)}
-                title={`Sửa biển số thành ${reading.text} (model cân nhắc ${percent(reading.probability)})`}
+                title={`Sửa biển số thành ${reading.text} (model cũng cân nhắc cách đọc này)`}
               >
                 {shortcuts && <kbd className="mr-1 rounded border border-slate-300 px-1 text-xs text-slate-500">{index + 1}</kbd>}
                 <span className="font-mono">{reading.text}</span>
-                <span className="ml-1 text-slate-500 tabular">{percent(reading.probability)}</span>
               </Button>
             ))}
           </div>

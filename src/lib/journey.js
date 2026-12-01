@@ -55,13 +55,13 @@ export function isMercosulPair(a, b) {
 }
 
 /**
- * How an approximate journey point matched: "model phân vân (34%)" when the model weighed the
+ * How an approximate journey point matched: "model phân vân" when the model weighed the
  * plate as another reading (reason 'alternative'), "biển cũ ↔ Mercosul" when the read is the
  * other form of the query, else "khác N ký tự" ('' for the plate itself).
  */
 export const matchText = (query, plate, distance, reason = null, probability = null) =>
   reason === 'alternative' && typeof probability === 'number'
-    ? `model phân vân (${Math.round(probability * 100)}%)`
+    ? 'model phân vân'
     : isMercosulPair(query, plate) ? 'biển cũ ↔ Mercosul' : distanceText(distance)
 
 /** Normalise a typed plate the way the API does: uppercase without spaces, hyphens or dots. */

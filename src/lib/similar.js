@@ -24,9 +24,12 @@ export function changesBadge(changes = []) {
 /** Places of the characters a reading changes (to highlight them). */
 export const changedPlaces = (changes = []) => new Set(changes.filter((change) => !change.mercosul).map((change) => change.index))
 
-/** What a reading changes, said briefly: "model cân nhắc 46%" for the model's own, else "M→H". */
+/**
+ * Why a reading is listed, briefly: "model cũng cân nhắc" for the model's own (most likely first;
+ * its share of the beam is not shown, it is not a chance of being right), else "M→H".
+ */
 export function readingNote(variant) {
-  if (variant.source === 'model') return `model cân nhắc ${Math.round(Number(variant.probability) * 100)}%`
+  if (variant.source === 'model') return 'model cũng cân nhắc'
   return changesText(variant.changes)
 }
 

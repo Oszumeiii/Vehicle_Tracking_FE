@@ -143,7 +143,7 @@ function Alerts({ alerts, onDismiss }) {
               {headline && <span className="block text-sm font-semibold uppercase tracking-wide">{headline}</span>}
               Phát hiện <span className="font-mono font-semibold">{alert.plate}</span>
               {alert.match_reason === 'alternative' && typeof alert.match_probability === 'number'
-                ? <> (có thể là <span className="font-mono">{alert.watch_plate}</span>, model cân nhắc {Math.round(alert.match_probability * 100)}%)</>
+                ? <> (có thể là <span className="font-mono">{alert.watch_plate}</span>: model cũng cân nhắc biển này)</>
                 : alert.distance ? <> (gần khớp <span className="font-mono">{alert.watch_plate}</span>)</> : null} lúc {formatClock(alert.captured_from)}
               {alert.note && <span className="mt-0.5 block text-sm opacity-80">{alert.note}</span>}
             </span>

@@ -12,7 +12,7 @@ test('changed characters, and why a reading is listed', () => {
   assert.equal(changesBadge([change(4, 'B', '1', { mercosul: true })]), 'cùng xe (Mercosul)')
   assert.equal(changesBadge([]), '')
   assert.deepEqual([...changedPlaces([change(0, 'M', 'H'), change(4, 'B', '1', { mercosul: true })])], [0])
-  assert.equal(readingNote({ source: 'model', probability: 0.463, changes: [change(6, '3', '1', { rank: 11 })] }), 'model cân nhắc 46%')
+  assert.equal(readingNote({ source: 'model', probability: 0.463, changes: [change(6, '3', '1', { rank: 11 })] }), 'model cũng cân nhắc')
   assert.equal(readingNote({ source: 'lookalike', probability: null, changes: [change(0, 'M', 'H', { rank: 3 })] }), 'M→H')
 })
 

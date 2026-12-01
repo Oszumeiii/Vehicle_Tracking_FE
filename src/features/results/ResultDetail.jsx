@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, ConfidenceBadge, DetailList, EvidenceImage, IconButton, PlateBadge, SegmentedControl, StatusBadge } from '../../ui'
 import { REVIEW_STATUS } from '../../lib/labels'
 import { formatDateTime, formatNumber, formatRelative } from '../../lib/format'
-import { alternativeReadings, changedCharacters, matchLabel, modelReadings, percent } from '../../lib/plateMatch'
+import { alternativeReadings, changedCharacters, matchLabel, modelReadings } from '../../lib/plateMatch'
 import { changesBadge, changesText, seenText } from '../../lib/similar.js'
 import { ReadingList } from '../live/Readings'
 import { useReadings } from '../live/useReadings'
@@ -21,7 +21,7 @@ export function ResultDetail({ item, onClose, onReviewed, onOpenVideo, compact =
   return <DetailContent key={`${item.rawId}:${item.revision}`} item={item} onClose={onClose} onReviewed={onReviewed} onOpenVideo={onOpenVideo} compact={compact} query={query} quick={quick} />
 }
 
-/** The readings the model weighed, best first, with their share; changed characters marked. */
+/** The readings the model weighed, most likely first (no share: it is not a chance of being right); changed characters marked. */
 function ModelReadings({ readings }) {
   return (
     <ul className="flex flex-col gap-1">
@@ -34,10 +34,6 @@ function ModelReadings({ readings }) {
                 <span key={at} className={changed.has(at) ? 'rounded-sm bg-amber-100 text-amber-900' : undefined}>{character}</span>
               ))}
             </span>
-            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-              <span className="block h-full rounded-full bg-blue-500" style={{ width: percent(reading.probability) }} />
-            </span>
-            <span className="text-sm text-slate-500 tabular">{percent(reading.probability)}</span>
             {index === 0 && <span className="text-xs text-slate-400">máy chọn</span>}
           </li>
         )
@@ -59,7 +55,7 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
   const readings = modelReadings(detail.data)
   const alternatives = alternativeReadings(detail.data, item.plate)
   // One character the models confuse most, seen or not in the same camera or video (the model's
-  // own readings are under "Model cân nhắc").
+  // own readings are under "Model cũng cân nhắc").
   const live = item.origin === 'live'
   const others = useReadings(item.plate, live ? { cameraId: item.streamSourceId, resultId: item.rawId } : { jobId: item.jobId, resultId: item.rawId })
   const lookalikes = (others.data?.variants || []).filter((variant) => variant.source === 'lookalike')
@@ -121,7 +117,7 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           ['Máy đọc', <span key="m" className="flex flex-wrap items-center gap-2">{item.machineText ? <span className="font-mono">{item.machineText}</span> : null}<span className="text-slate-500">{item.machineStatusLabel}</span></span>],
           ['Độ tin cậy', item.confidenceStatus ? <ConfidenceBadge key="c" status={item.confidenceStatus} confidence={item.confidence ?? undefined} /> : null],
           match ? ['Độ khớp', <Badge key="d" tone={match.tone} title={match.title}>{match.text}</Badge>] : null,
-          readings.length > 1 ? ['Model cân nhắc', <ModelReadings key="r" readings={readings} />] : null,
+          readings.length > 1 ? ['Model cũng cân nhắc', <ModelReadings key="r" readings={readings} />] : null,
           lookalikes.length ? ['Ký tự dễ nhầm', <ReadingList key="l" variants={lookalikes} limit={4} aside={(variant) => (
             <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
               {variant.reads ? `Đã thấy ${seenText(variant, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}

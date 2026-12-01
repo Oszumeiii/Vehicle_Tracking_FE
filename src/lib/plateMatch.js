@@ -46,8 +46,8 @@ export function matchLabel(item, query) {
   const { plate, matchReason: reason, matchProbability: probability, matchDistance: distance } = item
   if (reason === 'alternative' && typeof probability === 'number')
     return {
-      text: `model phân vân ${percent(probability)}`,
-      title: `Máy đọc ra ${plate}, nhưng model cũng cân nhắc ${searched} (${percent(probability)})`,
+      text: 'model phân vân',
+      title: `Máy đọc ra ${plate}, nhưng model cũng cân nhắc ${searched}`,
       tone: 'info',
     }
   if (reason === 'same' || isMercosulPair(searched, plate))

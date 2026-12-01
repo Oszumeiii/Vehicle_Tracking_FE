@@ -25,13 +25,10 @@ export function changesBadge(changes = []) {
 export const changedPlaces = (changes = []) => new Set(changes.filter((change) => !change.mercosul).map((change) => change.index))
 
 /**
- * Why a reading is listed, briefly: "model cũng cân nhắc" for the model's own (most likely first;
- * its share of the beam is not shown, it is not a chance of being right), else "M→H".
+ * What a reading changes, the same for every reading: "M→H" (the model's own alternatives come
+ * first in the list but are not labelled; their share of the beam is not a chance of being right).
  */
-export function readingNote(variant) {
-  if (variant.source === 'model') return 'model cũng cân nhắc'
-  return changesText(variant.changes)
-}
+export const readingNote = (variant) => changesText(variant.changes)
 
 /**
  * Where a plate was seen in the scope: "2 lượt · 19:02:28", or the position in the video for a

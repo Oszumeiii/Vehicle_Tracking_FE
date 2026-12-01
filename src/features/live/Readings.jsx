@@ -29,7 +29,7 @@ export function ReadingList({ variants, limit = 5, aside, below }) {
         <li key={variant.plate} className="border-t border-slate-100 first:border-t-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
             <PlateText plate={variant.plate} changes={variant.changes} />
-            <span className={variant.source === 'model' ? 'text-sm text-blue-800' : 'text-sm text-amber-800'}>{readingNote(variant)}</span>
+            <span className="text-sm text-amber-800">{readingNote(variant)}</span>
             {aside && <span className="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">{aside(variant)}</span>}
           </div>
           {below?.(variant)}

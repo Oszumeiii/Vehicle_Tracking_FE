@@ -19,7 +19,7 @@ function SegmentReadings({ segment, jobId, allSegments, onSelect }) {
   const inVideo = (plate) => allSegments.find((item) => item.searchable && (item.plate === plate || plateTwin(item.plate) === plate))
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm font-medium text-slate-700">Có thể đọc thành <span className="font-normal text-slate-500">· ký tự model hay nhầm</span></p>
+      <p className="text-sm font-medium text-slate-700"><Badge tone="warning">Khớp gần đúng</Badge> <span className="font-normal text-slate-500">có thể đọc thành, ký tự model hay nhầm</span></p>
       {!data ? (
         <p className="text-sm text-slate-500">Đang tải các cách đọc khác…</p>
       ) : (
@@ -74,9 +74,9 @@ export function MatchList({ segments, allSegments = segments, jobId, total, acti
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <PlateBadge plate={segment.plate} size="sm" />
-                      {searched && segment.match === 'exact' && <Badge tone="success">Khớp</Badge>}
+                      {searched && segment.match === 'exact' && <Badge tone="success">Khớp hoàn toàn</Badge>}
                       {searched && segment.match === 'lookalike' && <Badge tone="warning" title={`Khác biển đang tìm ở ký tự model hay nhầm: ${changesText(segment.changes)}`}>{changesBadge(segment.changes)}</Badge>}
-                      {searched && segment.match === 'near' && <Badge tone="warning">Gần khớp {segment.similarity}%</Badge>}
+                      {searched && segment.match === 'near' && <Badge tone="warning">Khớp gần đúng {segment.similarity}%</Badge>}
                     </span>
                     <span className="mt-1 flex items-center gap-2 text-sm text-slate-500">
                       <span className="font-mono">{formatTimecode(segment.startSeconds)}</span>

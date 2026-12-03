@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { plateSightings, similarPlates } from '../../api/live.js'
 import { prepareSummary, seenText } from '../../lib/similar.js'
 import { MaterialIcon } from '../../components/common/MaterialIcon'
-import { Button, ErrorState, SkeletonList } from '../../ui'
+import { Badge, Button, ErrorState, SkeletonList } from '../../ui'
 import { LiveFeed } from './LiveFeed'
 import { fromResult } from './CameraTabs'
 import { PlateText, ReadingList } from './Readings'
@@ -81,6 +81,7 @@ export function SimilarResults({ plate, cameraId, replay = false, refresh = 0, o
           <div className="px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <PlateText plate={plate} changes={[]} />
+              {data.exact?.reads > 0 && <Badge tone="success">Khớp hoàn toàn</Badge>}
               <span className="text-sm sm:ml-auto">
                 <Seen item={data.exact} replay={replay} open={open === plate} onToggle={toggle(plate)} />
               </span>
@@ -89,7 +90,7 @@ export function SimilarResults({ plate, cameraId, replay = false, refresh = 0, o
           </div>
           <div className="border-t border-slate-200 px-3 py-2">
             <p className="text-sm font-medium text-slate-700">
-              Có thể đọc thành <span className="font-normal text-slate-500">· đổi 1 ký tự mà model hay nhầm</span>
+              <Badge tone="warning">Khớp gần đúng</Badge> <span className="font-normal text-slate-500">có thể đọc thành, đổi 1 ký tự mà model hay nhầm</span>
             </p>
             {plate.length < 5 ? (
               <p className="py-1.5 text-sm text-slate-500">Nhập đủ từ 5 ký tự để xem các cách đọc khác.</p>

@@ -96,7 +96,7 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           ['Máy đọc', <span key="m" className="flex flex-wrap items-center gap-2">{item.machineText ? <span className="font-mono">{item.machineText}</span> : null}<span className="text-slate-500">{item.machineStatusLabel}</span></span>],
           ['Độ tin cậy', item.confidenceStatus ? <ConfidenceBadge key="c" status={item.confidenceStatus} confidence={item.confidence ?? undefined} /> : null],
           match ? ['Độ khớp', <Badge key="d" tone={match.tone} title={match.title}>{match.text}</Badge>] : null,
-          variants.length ? ['Có thể đọc thành', <ReadingList key="l" variants={variants} limit={5} aside={(variant) => (
+          variants.length ? ['Khớp gần đúng (có thể đọc thành)', <ReadingList key="l" variants={variants} limit={5} aside={(variant) => (
             <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
               {variant.reads ? `Đã thấy ${seenText(variant, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
             </span>

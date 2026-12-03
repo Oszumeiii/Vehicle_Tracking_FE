@@ -5,7 +5,7 @@ import { TrackEvidence } from '../features/live/LiveFeed'
 import { CameraMap, MapFallback } from '../components/LocationEditor.jsx'
 import { VideoSources } from '../components/VideoSources.jsx'
 import { MaterialIcon } from '../components/common/MaterialIcon'
-import { BRAZIL_TZ, TIME_ZONES, cleanPlate, formatGap, headingText, legText, legWarning, matchText, zonedClock, zonedTime } from '../lib/journey.js'
+import { BRAZIL_TZ, TIME_ZONES, cleanPlate, formatGap, headingText, legText, legWarning, matchBadge, zonedClock, zonedTime } from '../lib/journey.js'
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Notice, Page, PlateBadge, PlateInput, Select, SkeletonList, Toolbar, cx } from '../ui'
 
 // Whole history by default: uploaded footage is often older than a day.
@@ -41,9 +41,9 @@ function CropThumb({ detectionId }) {
   )
 }
 
-function Stop({ point, index, flagged, selected, onOpen, query, timeZone }) {
+function Stop({ point, index, flagged, selected, onOpen, query, fuzzy, timeZone }) {
   const place = point.camera.location
-  const match = matchText(query, point.plate, point.match_distance, point.match_reason, point.match_probability)
+  const match = matchBadge(query, point, fuzzy)
   return (
     <button
       type="button"
@@ -68,7 +68,7 @@ function Stop({ point, index, flagged, selected, onOpen, query, timeZone }) {
         <span className="flex flex-wrap items-center gap-1.5">
           <PlateBadge plate={point.plate} size="sm" />
           {point.source === 'upload' && <Badge>Video tải lên</Badge>}
-          {match ? <Badge tone="warning">{match}</Badge> : null}
+          {match && <Badge tone={match.tone}>{match.text}</Badge>}
           {point.confidence_status && point.confidence_status !== 'readable' && <Badge>{confidenceLabels[point.confidence_status] || point.confidence_status}</Badge>}
           {point.review_status !== 'pending' && <Badge tone="info">Đã duyệt</Badge>}
           {!place && <Badge tone="warning">{point.source === 'upload' ? 'Video chưa có vị trí' : 'Camera chưa đặt vị trí'}</Badge>}
@@ -205,7 +205,7 @@ export function JourneyPage() {
             <ol className="flex flex-col xl:max-h-[calc(100dvh-16rem)] xl:overflow-y-auto xl:pr-1">
               {points.map((point, index) => (
                 <li key={`${point.sighting_id}-${index}`}>
-                  <Stop flagged={flagged(index)} selected={selected === index} index={index} onOpen={() => { setSelected(index); setOpened(point) }} point={point} query={journey.plate} timeZone={timeZone} />
+                  <Stop flagged={flagged(index)} selected={selected === index} index={index} onOpen={() => { setSelected(index); setOpened(point) }} point={point} query={journey.plate} fuzzy={fuzzy} timeZone={timeZone} />
                   {legs[index] && (
                     <div className={cx('my-1 ml-6 border-l-2 border-dashed py-1.5 pl-5 text-sm', legs[index].implausible ? 'border-red-300 text-red-700' : 'border-slate-300 text-slate-500')}>
                       {legText(legs[index])}

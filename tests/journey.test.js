@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_CENTER, cleanPlate, distanceText, formatDistance, formatGap, headingText, isMercosulPair, isoToZoned, journeyPath, zonedTime, legText, legWarning, locationBody, matchText, pathPositions, zonedClock, zonedToIso } from '../src/lib/journey.js'
+import { DEFAULT_CENTER, cleanPlate, distanceText, formatDistance, formatGap, headingText, isMercosulPair, isoToZoned, journeyPath, zonedTime, legText, legWarning, locationBody, matchBadge, matchText, pathPositions, zonedClock, zonedToIso } from '../src/lib/journey.js'
 import { auditActionLabel, auditDetail } from '../src/lib/auditText.js'
 
 test('journey queries use the plate as stored and only the filters given', () => {
@@ -83,6 +83,21 @@ test('old and Mercosul plates of one vehicle are recognised; other differences a
   assert.equal(isMercosulPair('ABC1C34', 'ABC1C34'), false)
   assert.equal(matchText('QJK0C77', 'QJK0277', 1), 'biển cũ ↔ Mercosul')
   assert.equal(matchText('QJK0C77', 'QJK0C7Z', 1), 'khác 1 ký tự')
+})
+
+test('with "Gần đúng" on, the searched plate is an exact match and other readings approximate', () => {
+  const point = (plate, extra = {}) => ({ plate, match_distance: null, match_reason: null, match_probability: null, ...extra })
+  assert.deepEqual(matchBadge('RLG9E36', point('RLG9E36', { match_distance: 0 }), true), { text: 'Khớp hoàn toàn', tone: 'success' })
+  assert.deepEqual(matchBadge('rlg-9e36', point('RLG9E36'), true), { text: 'Khớp hoàn toàn', tone: 'success' })
+  assert.deepEqual(matchBadge('RLG9E36', point('RLG1E36', { match_distance: 1 }), true), { text: 'Khớp gần đúng · khác 1 ký tự', tone: 'warning' })
+  assert.deepEqual(
+    matchBadge('RLG9E36', point('RLG9E86', { match_distance: 1, match_reason: 'alternative', match_probability: 0.2 }), true),
+    { text: 'Khớp gần đúng · model phân vân', tone: 'warning' },
+  )
+  assert.deepEqual(matchBadge('QJK0C77', point('QJK0277', { match_distance: 1 }), true), { text: 'Khớp hoàn toàn · biển cũ ↔ Mercosul', tone: 'success' })
+  // An exact search: every point is the plate, so only the other Mercosul form is pointed out.
+  assert.equal(matchBadge('RLG9E36', point('RLG9E36'), false), null)
+  assert.deepEqual(matchBadge('QJK0C77', point('QJK0277'), false), { text: 'Biển cũ ↔ Mercosul', tone: 'info' })
 })
 
 test('footage times are entered and shown in Brasília time by default', () => {

@@ -64,6 +64,20 @@ export const matchText = (query, plate, distance, reason = null, probability = n
     ? 'model phân vân'
     : isMercosulPair(query, plate) ? 'biển cũ ↔ Mercosul' : distanceText(distance)
 
+/**
+ * Badge of a journey point. With "Gần đúng" on, the searched plate itself says "Khớp hoàn toàn"
+ * (its other Mercosul form too: the API treats both as one plate) and every other reading says
+ * "Khớp gần đúng" with how it differs. Exact searches only flag the Mercosul form. null: no badge.
+ */
+export function matchBadge(query, point, fuzzy) {
+  const mercosul = isMercosulPair(query, point.plate)
+  if (!fuzzy) return mercosul ? { text: 'Biển cũ ↔ Mercosul', tone: 'info' } : null
+  if (cleanPlate(point.plate) === cleanPlate(query)) return { text: 'Khớp hoàn toàn', tone: 'success' }
+  if (mercosul) return { text: 'Khớp hoàn toàn · biển cũ ↔ Mercosul', tone: 'success' }
+  const how = matchText(query, point.plate, point.match_distance, point.match_reason, point.match_probability)
+  return { text: how ? `Khớp gần đúng · ${how}` : 'Khớp gần đúng', tone: 'warning' }
+}
+
 /** Normalise a typed plate the way the API does: uppercase without spaces, hyphens or dots. */
 export const cleanPlate = (text) => String(text || '').toUpperCase().replace(/[\s.-]+/g, '')
 

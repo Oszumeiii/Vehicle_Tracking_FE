@@ -4,7 +4,7 @@ import { MaterialIcon } from '../../components/common/MaterialIcon'
 import { CONFIDENCE_STATUS, describe } from '../../lib/labels'
 import { formatClock, formatNumber, formatRelative, formatTimecode } from '../../lib/format'
 import { changesBadge, changesText, seenText } from '../../lib/similar.js'
-import { ReadingList } from './Readings'
+import { CandidateList, ReadingList } from './Readings'
 import { useReadings } from './useReadings'
 import { Badge, Button, EmptyState, Modal, PlateBadge, Spinner, ZoomPan, cx } from '../../ui'
 
@@ -169,7 +169,17 @@ function TrackVideo({ track, onRecording }) {
 function TrackReadings({ track, cameraId, onPick }) {
   const { data, error, short } = useReadings(track.text, { cameraId, resultId: track.resultId })
   if (short || error) return null
+  const seenHere = (variant) => (
+    <>
+      <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
+        {variant.reads ? `Đã thấy ${seenText(variant, { video: track.replay })}` : 'chưa thấy trên camera này'}
+      </span>
+      {onPick && <Button size="sm" variant="ghost" icon="search" onClick={() => onPick(variant.plate)}>Tìm</Button>}
+    </>
+  )
   return (
+    <div className="flex flex-col gap-3">
+    <CandidateList data={data} aside={seenHere} />
     <div className="flex flex-col gap-1">
       <p className="text-sm font-medium text-slate-700"><Badge tone="warning">Khớp gần đúng</Badge> <span className="font-normal text-slate-500">có thể đọc thành, ký tự model hay nhầm</span></p>
       {!data ? (
@@ -177,18 +187,9 @@ function TrackReadings({ track, cameraId, onPick }) {
       ) : data.variants.length === 0 ? (
         <p className="text-sm text-slate-500">Biển này không có ký tự nào model hay nhầm.</p>
       ) : (
-        <ReadingList
-          variants={data.variants}
-          aside={(variant) => (
-            <>
-              <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
-                {variant.reads ? `Đã thấy ${seenText(variant, { video: track.replay })}` : 'chưa thấy trên camera này'}
-              </span>
-              {onPick && <Button size="sm" variant="ghost" icon="search" onClick={() => onPick(variant.plate)}>Tìm</Button>}
-            </>
-          )}
-        />
+        <ReadingList variants={data.variants} aside={seenHere} />
       )}
+    </div>
     </div>
   )
 }

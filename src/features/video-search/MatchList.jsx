@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { REVIEW_STATUS } from '../../lib/labels'
 import { formatTimecode } from '../../lib/format'
 import { changesBadge, changesText, plateTwin } from '../../lib/similar.js'
-import { ReadingList } from '../live/Readings'
+import { CandidateList, ReadingList } from '../live/Readings'
 import { useReadings } from '../live/useReadings'
 import { downloadPlateImage } from '../../services/apiClient'
 import { Badge, Button, ConfidenceBadge, DetailList, EmptyState, EvidenceImage, Menu, PlateBadge, Select, StatusBadge, cx } from '../../ui'
@@ -15,27 +15,27 @@ import { Badge, Button, ConfidenceBadge, DetailList, EmptyState, EvidenceImage, 
  */
 function SegmentReadings({ segment, jobId, allSegments, onSelect }) {
   const { data, error, short } = useReadings(segment.plate, { jobId, resultId: segment.rawId })
-  if (short || error || (data && !data.variants.length)) return null
+  if (short || error || (data && !data.variants.length && !data.candidates?.length)) return null
   const inVideo = (plate) => allSegments.find((item) => item.searchable && (item.plate === plate || plateTwin(item.plate) === plate))
+  const where = (variant) => {
+    const found = inVideo(variant.plate)
+    return found ? (
+      <button type="button" onClick={() => onSelect(found)} className="rounded-md px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-50">
+        có trong video lúc <span className="font-mono">{formatTimecode(found.startSeconds, { tenths: false })}</span>
+      </button>
+    ) : <span className="text-slate-500">không có trong video này</span>
+  }
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-3">
+      <CandidateList data={data} aside={where} />
+      {(!data || data.variants.length > 0) && <div className="flex flex-col gap-1">
       <p className="text-sm font-medium text-slate-700"><Badge tone="warning">Khớp gần đúng</Badge> <span className="font-normal text-slate-500">có thể đọc thành, ký tự model hay nhầm</span></p>
       {!data ? (
         <p className="text-sm text-slate-500">Đang tải các cách đọc khác…</p>
       ) : (
-        <ReadingList
-          variants={data.variants}
-          limit={4}
-          aside={(variant) => {
-            const found = inVideo(variant.plate)
-            return found ? (
-              <button type="button" onClick={() => onSelect(found)} className="rounded-md px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-50">
-                có trong video lúc <span className="font-mono">{formatTimecode(found.startSeconds, { tenths: false })}</span>
-              </button>
-            ) : <span className="text-slate-500">không có trong video này</span>
-          }}
-        />
+        <ReadingList variants={data.variants} limit={4} aside={where} />
       )}
+      </div>}
     </div>
   )
 }

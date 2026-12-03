@@ -6,7 +6,7 @@ import { REVIEW_STATUS } from '../../lib/labels'
 import { formatDateTime, formatNumber, formatRelative } from '../../lib/format'
 import { alternativeReadings, matchLabel } from '../../lib/plateMatch'
 import { changesBadge, changesText, seenText } from '../../lib/similar.js'
-import { ReadingList } from '../live/Readings'
+import { CandidateList, ReadingList } from '../live/Readings'
 import { useReadings } from '../live/useReadings'
 import { downloadPlateImage } from '../../services/apiClient'
 import { reportService } from '../reports/services/reportService'
@@ -99,6 +99,11 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           variants.length ? ['Khớp gần đúng (có thể đọc thành)', <ReadingList key="l" variants={variants} limit={5} aside={(variant) => (
             <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
               {variant.reads ? `Đã thấy ${seenText(variant, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
+            </span>
+          )} />] : null,
+          others.data?.candidates?.length ? ['Ứng viên', <CandidateList key="u" data={others.data} aside={(candidate) => (
+            <span className={candidate.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
+              {candidate.reads ? `Đã thấy ${seenText(candidate, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
             </span>
           )} />] : null,
           ['Nguồn', item.origin === 'live' ? 'Camera live' : 'Video tải lên'],

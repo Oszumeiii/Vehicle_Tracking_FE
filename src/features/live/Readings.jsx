@@ -47,12 +47,11 @@ export function ReadingList({ variants, limit = 5, aside, below }) {
   )
 }
 
-const percent = (value) => `${Math.round(value * 1000) / 10}%`.replace('.', ',')
-
 /**
  * The plates a blurry read could be (similar API with result_id: reading + candidates): its
- * characters with how sure the model was, the unsure ones (at most 3) with their options, then
- * every combination most likely first (3 unsure characters: the 10 most likely of 27).
+ * characters, the unsure ones (at most 3) with their options most likely first, then the read
+ * plate and the other combinations most likely first (3 unsure characters: 10 of 27). No
+ * percentages: the model's scores rank the list but are not chances of being right.
  * aside(candidate) is the right-hand side of a row. Nothing when every character is sure.
  */
 export function CandidateList({ data, aside }) {
@@ -70,12 +69,9 @@ export function CandidateList({ data, aside }) {
         {[...reading.plate].map((character, index) => {
           const options = unsure.get(index)
           return (
-            <div key={index} className={`flex min-w-[2.75rem] flex-col items-center rounded-md border px-1 py-1 ${options ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white'}`}>
-              {(options || [{ char: character, probability: reading.scores?.[index] }]).map((option) => (
-                <span key={option.char} className="flex items-baseline gap-1 leading-tight">
-                  <span className={`font-mono font-semibold ${option.char === character ? 'text-base text-slate-900' : 'text-sm text-slate-600'}`}>{option.char}</span>
-                  {Number.isFinite(option.probability) && <span className="text-[11px] text-slate-500 tabular">{percent(option.probability)}</span>}
-                </span>
+            <div key={index} className={`flex min-w-[2rem] flex-col items-center rounded-md border px-1 py-1 ${options ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+              {(options || [{ char: character }]).map((option) => (
+                <span key={option.char} className={`font-mono font-semibold leading-tight ${option.char === character ? 'text-base text-slate-900' : 'text-sm text-slate-500'}`}>{option.char}</span>
               ))}
             </div>
           )
@@ -86,7 +82,7 @@ export function CandidateList({ data, aside }) {
           <li key={candidate.plate} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 py-1.5 first:border-t-0">
             <span className="w-5 text-right text-sm text-slate-400 tabular">{index + 1}</span>
             <PlateText plate={candidate.plate} changes={candidate.changes} />
-            <span className="text-sm font-medium text-violet-700 tabular">{percent(candidate.probability)}</span>
+            {candidate.plate === reading.plate && <span className="text-sm text-slate-500">máy đọc</span>}
             {aside && <span className="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">{aside(candidate)}</span>}
           </li>
         ))}

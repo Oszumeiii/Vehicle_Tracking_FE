@@ -38,6 +38,12 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
   const live = item.origin === 'live'
   const others = useReadings(item.plate, live ? { cameraId: item.streamSourceId, resultId: item.rawId } : { jobId: item.jobId, resultId: item.rawId })
   const variants = others.data?.variants || []
+  // Where each other reading was seen: this camera, or this video.
+  const seenAside = (reading) => (
+    <span className={reading.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
+      {reading.reads ? `Đã thấy ${seenText(reading, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
+    </span>
+  )
   const match = item.matchChanges?.length
     ? { text: changesBadge(item.matchChanges), title: `Khác biển đang tìm ở ký tự dễ nhầm: ${changesText(item.matchChanges)}`, tone: 'warning' }
     : query ? matchLabel(item, query) : null
@@ -96,16 +102,6 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           ['Máy đọc', <span key="m" className="flex flex-wrap items-center gap-2">{item.machineText ? <span className="font-mono">{item.machineText}</span> : null}<span className="text-slate-500">{item.machineStatusLabel}</span></span>],
           ['Độ tin cậy', item.confidenceStatus ? <ConfidenceBadge key="c" status={item.confidenceStatus} confidence={item.confidence ?? undefined} /> : null],
           match ? ['Độ khớp', <Badge key="d" tone={match.tone} title={match.title}>{match.text}</Badge>] : null,
-          variants.length ? ['Khớp gần đúng (có thể đọc thành)', <ReadingList key="l" variants={variants} limit={5} aside={(variant) => (
-            <span className={variant.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
-              {variant.reads ? `Đã thấy ${seenText(variant, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
-            </span>
-          )} />] : null,
-          others.data?.candidates?.length ? ['Ứng viên', <CandidateList key="u" data={others.data} aside={(candidate) => (
-            <span className={candidate.reads ? 'font-medium text-blue-700' : 'text-slate-500'}>
-              {candidate.reads ? `Đã thấy ${seenText(candidate, { video: !live })}` : live ? 'chưa thấy trên camera này' : 'không có trong video này'}
-            </span>
-          )} />] : null,
           ['Nguồn', item.origin === 'live' ? 'Camera live' : 'Video tải lên'],
           item.origin !== 'live' ? ['Mốc trong video', <span key="t" className="font-mono">{item.videoTimeFormatted}</span>] : null,
           ['Ghi nhận lúc', item.capturedAt ? `${formatDateTime(item.capturedAt, { seconds: true })} · ${formatRelative(item.capturedAt)}` : null],
@@ -114,6 +110,20 @@ function DetailContent({ item, onClose, onReviewed, onOpenVideo, compact, query,
           ['Mã kết quả', <span key="id" className="font-mono text-sm text-slate-500">{item.rawId?.slice(0, 12)}</span>],
         ]}
       />
+
+      {/* Full width, as on Camera live and Tra cứu video: in the label/value grid the lists were
+          squeezed into the value column. */}
+      {others.data?.candidates?.length || variants.length ? (
+        <div className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+          <CandidateList data={others.data} aside={seenAside} />
+          {variants.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium text-slate-700"><Badge tone="warning">Khớp gần đúng</Badge> <span className="font-normal text-slate-500">có thể đọc thành, ký tự model hay nhầm</span></p>
+              <ReadingList variants={variants} limit={5} aside={seenAside} />
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <section aria-labelledby="review-heading" className="border-t border-slate-200 pt-4">
         <div className="mb-3 flex items-baseline justify-between gap-2">
